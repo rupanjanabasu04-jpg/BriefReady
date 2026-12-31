@@ -602,3 +602,141 @@ footer {
     transform: translateY(-50%);
   }
 }
+.summary,
+.actions,
+.outputBar label,
+#findings article .actions button,
+#findings article .quote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.summary {
+  font-weight: 550;
+  color: #53564f;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.summary svg {
+  width: 18px;
+}
+.summary span {
+  color: #918d81;
+}
+#findings article {
+  padding-inline: 8px;
+}
+#findings article.traced {
+  background: #fff8eb;
+  border-radius: 6px;
+  box-shadow: inset 3px 0 #c36131;
+}
+#findings article small {
+  font-size: 11px;
+  display: block;
+  margin-top: 5px;
+}
+#findings article .quote {
+  text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  color: #9d4022;
+  font-size: 15px;
+}
+#findings article .quote:hover {
+  text-decoration: underline;
+}
+#findings article .actions button,
+.actions button {
+  color: #53564f;
+  min-height: 36px;
+  margin-top: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+}
+#findings article .actions button:hover {
+  background: #efeee9;
+}
+#findings article .actions .approve {
+  color: #205b42;
+  background: #ebf5ee;
+}
+#findings article .actions .approve[aria-pressed="true"] {
+  background: #205b42;
+  color: white;
+}
+.actions {
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+.actions svg,
+.quote svg {
+  width: 15px;
+  height: 15px;
+}
+.amend input {
+  display: block;
+  width: 100%;
+  border: 1px solid #cccac4;
+  border-radius: 6px;
+  padding: 8px;
+  font-weight: 400;
+}
+.manual {
+  display: block;
+  color: #844018;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.outputBar {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.outputBar label {
+  margin-top: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.outputBar input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+#work .back {
+  margin-top: 8px;
+}
+#source {
+  max-height: 42vh;
+  overflow: auto;
+  padding: 4px;
+}
+#source mark:focus {
+  outline: 2px solid #bc6028;
+}
+#output #draft {
+  font-size: 15px;
+}
+@media (max-width: 760px) {
+  #findings article .actions button,
+  #findings article .quote {
+    min-height: 44px;
+  }
+  #findings article > div:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+  #work .tabs {
+    position: sticky;
+    top: 0;
+    background: #fffefa;
+    padding: 6px 0;
+    z-index: 1;
+  }
+  #source {
+    max-height: 33vh;
+  }
+}

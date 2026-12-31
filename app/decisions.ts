@@ -1,0 +1,314 @@
+import type { Finding } from "../dist/review";
+
+const categories: Record<string, string> = {
+  task: "Deliverable",
+  date: "Deadline",
+  pages: "Scope",
+  copy: "Content owner",
+  images: "Asset owner",
+  owner: "Responsibility",
+  done: "Sign-off",
+  style: "Style",
+  milestone: "Milestone",
+  constraint: "Constraint",
+  context: "Context",
+  scope: "Scope",
+  condition: "Condition",
+};
+export type Decision = Readonly<
+  Finding & {
+    id: string;
+    sourceId: string;
+    category: string;
+    start: number;
+    end: number;
+  }
+>;
+export type Review = {
+  version: 2;
+  text: string;
+  mode: string;
+  rows: Decision[];
+  exclusions: Decision[];
+  replies: string[];
+  approved: string[];
+  rejected: string[];
+  completed: string[];
+  amendments: Record<string, string>;
+  edits: Record<number, string>;
+  expanded: boolean;
+};
+export type Legacy = Pick<
+  Review,
+  "text" | "mode" | "replies" | "edits" | "approved"
+> & { rows: Finding[]; version?: undefined };
+
+export function decision(
+  row: Finding,
+  source: string,
+  sourceId: string,
+): Decision {
+  const { quote, status, key } = row;
+  const missing = status === "Missing";
+  const start = missing ? 0 : (row.start ?? source.indexOf(quote));
+  const end = row.end ?? start + quote.length;
+  if (
+    missing
+      ? quote !== "" || end !== 0
+      : !quote.trim() ||
+        start < 0 ||
+        end > source.length ||
+        source.slice(start, end) !== quote
+  )
+    throw Error("Invalid source evidence");
+  const duplicate =
+    !!quote && source.indexOf(quote) !== source.lastIndexOf(quote);
+  const ambiguous = duplicate && status !== "Excluded";
+  return {
+    ...row,
+    status: ambiguous ? "Unclear" : status,
+    duplicate,
+    message: ambiguous
+      ? "Which mention of “" + quote + "” should we use?"
+      : row.message,
+    sourceId,
+    start,
+    end,
+    category: categories[key] ?? "Other",
+    id: [sourceId, key, start, end, status].join(":"),
+  };
+}
+export function createReview(data: Legacy): Review {
+  const replies = data.replies ?? [];
+  const decisions = data.rows.map((r) => {
+    const index = r.reply ? replies.findIndex((t) => t.includes(r.quote)) : -1;
+    return decision(
+      r,
+      index === -1 ? data.text : replies[index],
+      index === -1 ? "request" : "reply-" + index,
+    );
+  });
+  const entries = [...new Map(decisions.map((r) => [r.id, r])).values()];
+  return {
+    version: 2,
+    text: data.text,
+    mode: data.mode ?? "Local review",
+    replies,
+    edits: data.edits ?? {},
+    rows: entries.filter((r) => r.status !== "Excluded"),
+    exclusions: entries.filter((r) => r.status === "Excluded"),
+    approved: entries
+      .filter(
+        (r) =>
+          r.status === "Confirmed" &&
+          r.key === "task" &&
+          data.approved?.includes(r.quote),
+      )
+      .map((r) => r.id),
+    completed: [],
+    rejected: [],
+    amendments: {},
+    expanded: false,
+  };
+}
+export function evidenceFor(review: Review, d: Decision) {
+  return d.sourceId === "request"
+    ? review.text
+    : review.replies[Number(d.sourceId.slice(6))];
+}
+export function actionable(r: Review, d: Decision) {
+  return (
+    d.status === "Confirmed" &&
+    d.key === "task" &&
+    !r.rejected.includes(d.id) &&
+    !d.duplicate &&
+    !!d.quote &&
+    evidenceFor(r, d)?.slice(d.start, d.end) === d.quote
+  );
+}
+export function tasks(r: Review) {
+  return r.rows.filter((d) => actionable(r, d) && r.approved.includes(d.id));
+}
+export function label(r: Review, d: Decision) {
+  return r.amendments[d.id]
+    ? r.amendments[d.id] + " (manually edited)"
+    : d.quote;
+}
+export function questions(r: Review) {
+  const rank = [
+    "date",
+    "scope",
+    "condition",
+    "task",
+    "other",
+    "pages",
+    "copy",
+    "images",
+    "owner",
+    "done",
+    "style",
+  ];
+  const priority = (d: Decision) =>
+    d.key === "milestone" ? 0 : rank.includes(d.key) ? rank.indexOf(d.key) : 99;
+  const open = r.rows
+    .filter((d) => d.status === "Missing" || d.status === "Unclear")
+    .sort((a, b) => priority(a) - priority(b));
+  const conflict = open.some(
+    (d) => d.key === "date" && d.message.startsWith("Conflicting"),
+  );
+  return [
+    ...new Set(
+      open.map((d) =>
+        conflict && d.key === "date"
+          ? "Which date should we plan to launch on?"
+          : d.key === "milestone" && d.message.startsWith("Conflicting")
+            ? "Which date should we use for the review milestone?"
+            : d.message,
+      ),
+    ),
+  ];
+}
+export function generate(r: Review) {
+  const work = tasks(r),
+    details = r.rows.filter(
+      (d) => d.status === "Confirmed" && d.key !== "task",
+    );
+  const qs = questions(r);
+  const brief = [
+    "PROJECT BRIEF",
+    "",
+    "Deliverables",
+    ...(work.length
+      ? work.map(
+          (d) => (r.completed.includes(d.id) ? "☑ " : "☐ ") + label(r, d),
+        )
+      : ["To be confirmed"]),
+    ...(details.length
+      ? ["", "Agreed details", ...new Set(details.map((d) => d.quote))]
+      : []),
+    ...(r.exclusions.length
+      ? [
+          "",
+          "Outside scope",
+          ...r.exclusions.map((d) => (d.target ? d.message : d.quote)),
+        ]
+      : []),
+    ...(qs.length ? ["", "To be confirmed", ...qs] : []),
+  ].join("\n");
+  return {
+    1: brief,
+    2: qs
+      .slice(0, r.expanded ? qs.length : 5)
+      .map((q, i) => i + 1 + ". " + q)
+      .join("\n"),
+  };
+}
+export function output(r: Review, tab: number) {
+  return r.edits[tab] ?? generate(r)[tab === 1 ? 1 : 2];
+}
+export function change(
+  r: Review,
+  d: Decision,
+  action: "approve" | "remove" | "reject" | "restore" | "complete" | "amend",
+  text = "",
+): Review {
+  const id = d.id;
+  const toggle = (list: string[], on: boolean) =>
+    on ? [...new Set([...list, id])] : list.filter((x) => x !== id);
+  if (action === "complete")
+    return tasks(r).includes(d)
+      ? { ...r, completed: toggle(r.completed, !r.completed.includes(id)) }
+      : r;
+  if (action === "approve" && !actionable(r, d)) return r;
+  const amendments = { ...r.amendments };
+  if (action === "amend") {
+    if (!text.trim()) return r;
+    if (text.trim() === d.quote) delete amendments[id];
+    else amendments[id] = text.trim();
+  }
+  return {
+    ...r,
+    amendments,
+    approved: toggle(r.approved, action === "approve"),
+    rejected: toggle(r.rejected, action === "reject"),
+    completed: action === "approve" ? r.completed : toggle(r.completed, false),
+  };
+}
+export function applyReply(
+  r: Review,
+  proposal: Finding,
+  reply: string,
+): Review {
+  const row = decision(
+    { ...proposal, reply: true },
+    reply,
+    "reply-" + r.replies.length,
+  );
+  const matches = (old: Decision) =>
+    proposal.target ? old.quote === proposal.target : old.key === proposal.key;
+  if (
+    !r.rows.some(matches) ||
+    r.rows.some(
+      (old) =>
+        matches(old) && old.quote === row.quote && old.status === row.status,
+    )
+  )
+    return r;
+  const rows = r.rows.filter((d) => !matches(d));
+  if (row.status !== "Excluded") rows.push(row);
+  return {
+    ...r,
+    rows,
+    exclusions:
+      row.status === "Excluded" ? [...r.exclusions, row] : r.exclusions,
+    replies: [...r.replies, reply],
+    approved:
+      row.key === "task" && row.status === "Confirmed"
+        ? [...r.approved, row.id]
+        : r.approved,
+  };
+}
+// Reconcile only generated lines. Never silently replace an edited line.
+export function reconcile(
+  before: Review,
+  after: Review,
+  confirmReplace: () => boolean,
+) {
+  const edits = { ...before.edits };
+  const from = generate(before),
+    to = generate(after);
+  for (const tab of [1, 2] as const) {
+    if (edits[tab] === undefined || from[tab] === to[tab]) continue;
+    const old = from[tab].split("\n"),
+      next = to[tab].split("\n"),
+      lines = edits[tab].split("\n");
+    const removed = old.filter((line) => line && !next.includes(line));
+    if (removed.some((line) => !lines.includes(line))) {
+      if (!confirmReplace()) return before;
+      delete edits[tab];
+      continue;
+    }
+    for (const line of removed) lines.splice(lines.indexOf(line), 1);
+    for (const [i, line] of next.entries()) {
+      if (!line || old.includes(line) || lines.includes(line)) continue;
+      const anchor = next.slice(i + 1).find((v) => v && lines.includes(v));
+      const prior = next
+        .slice(0, i)
+        .reverse()
+        .find((v) => v && lines.includes(v));
+      const at = prior
+        ? lines.indexOf(prior) + 1
+        : anchor
+          ? lines.indexOf(anchor)
+          : lines.length;
+      lines.splice(
+        at,
+        0,
+        ...(i && next[i - 1] === "" && lines[at - 1] !== "" ? [""] : []),
+        line,
+      );
+    }
+    edits[tab] = lines.join("\n");
+  }
+  return { ...after, edits };
+}

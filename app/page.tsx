@@ -22,13 +22,7 @@ import {
   Plus,
 } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
-import {
-  analyze,
-  outputs,
-  replyChanges,
-  mergeDraftEdits,
-  type Finding,
-} from "../dist/review";
+import { analyze, replyChanges, type Finding } from "../dist/review";
 import { readDraft, writeDraft, type Review } from "./drafts";
 
 const example =
@@ -47,14 +41,15 @@ const samples = [
   },
 ];
 const tabs = ["Review", "Brief", "Questions"];
-function derive(review: Review) {
-  return review.rows.filter(
-    (row) =>
-      row.key !== "task" ||
-      row.status !== "Confirmed" ||
-      review.approved.includes(row.quote),
-  );
-}
+import {
+  createReview,
+  applyReply,
+  output,
+  evidenceFor,
+  reconcile,
+  type Decision,
+} from "./decisions";
+import { Findings, OutputTools } from "./ReviewTools";
 export default function Workspace() {
   const [toggle, setToggle] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -70,7 +65,8 @@ export default function Workspace() {
   const [reply, setReply] = useState("");
   const [changes, setChanges] = useState<Finding[]>([]);
   const [previous, setPrevious] = useState<Review>();
-  const [selected, setSelected] = useState<Finding>();
+  const [selected, setSelected] = useState<Decision>();
+  const origin = useRef<HTMLButtonElement | null>(null);
   const draft = useRef<HTMLTextAreaElement>(null);
   const source = useRef<HTMLDivElement>(null);
   const started = useRef(false);
@@ -140,7 +136,18 @@ export default function Workspace() {
           ]),
         });
         if (!response.ok) throw Error();
-        rows = (await response.json()).rows;
+        const data = await response.json();
+        if (!Array.isArray(data.rows) || !data.rows.length)
+          throw Error("Invalid review");
+        createReview({
+          text,
+          rows: data.rows,
+          mode,
+          approved: [],
+          replies: [],
+          edits: {},
+        });
+        rows = data.rows;
         if (controller.signal.aborted) return;
         mode = "Gemini review";
       } catch {
@@ -157,7 +164,9 @@ export default function Workspace() {
       }
     }
 
-    setReview({ text, rows, mode, approved: [], replies: [], edits: {} });
+    setReview(
+      createReview({ text, rows, mode, approved: [], replies: [], edits: {} }),
+    );
     setTab(0);
     setEditing(false);
     setChanges([]);
@@ -166,9 +175,19 @@ export default function Workspace() {
     setPrevious(undefined);
   }
   function update(next: Review) {
-    if (!review) return;
-    next.edits = mergeDraftEdits(review.edits, derive(review), derive(next));
-    setReview(next);
+    if (!review) return false;
+    const result = reconcile(review, next, () =>
+      confirm(
+        "This change affects a manually edited output. Restore the generated version of that output? Cancel to keep your edits and leave the decision unchanged.",
+      ),
+    );
+    if (result === review) return false;
+    setReview(result);
+    return true;
+  }
+  function editOutput(value: string) {
+    if (review)
+      setReview({ ...review, edits: { ...review.edits, [tab]: value } });
   }
   function reset() {
     if ((review || text) && !confirm("Clear this brief and its saved copy?"))
@@ -177,22 +196,22 @@ export default function Workspace() {
     pending.current?.abort();
     setSave(false);
     setReview(undefined);
+    setChanges([]);
+    setPrevious(undefined);
+    setReply("");
+    setSelected(undefined);
     setText("");
     setEditing(true);
     setAI(false);
     writeDraft().catch(() => setNotice("Could not clear browser storage."));
   }
-  const evidence = selected?.reply
-    ? review?.replies.find((value) => value.includes(selected.quote))
-    : review?.text;
+  const evidence =
+    review && selected ? evidenceFor(review, selected) : undefined;
   const start =
-    selected && !selected.duplicate && evidence
-      ? (selected.start ?? evidence.indexOf(selected.quote))
+    selected && evidence?.slice(selected.start, selected.end) === selected.quote
+      ? selected.start
       : -1;
-  const value =
-    review && tab
-      ? (review.edits[tab] ?? outputs(derive(review))[tab - 1])
-      : "";
+  const value = review && tab ? output(review, tab) : "";
   return (
     <>
       <div className={toggle ? "shell toggled" : "shell"}>
@@ -455,7 +474,7 @@ export default function Workspace() {
                         {selected && evidence && start >= 0 ? (
                           <>
                             {evidence.slice(0, start)}
-                            <mark>{selected.quote}</mark>
+                            <mark tabIndex={-1}>{selected.quote}</mark>
                             {evidence.slice(start + selected.quote.length)}
                           </>
                         ) : (
@@ -463,6 +482,18 @@ export default function Workspace() {
                         )}
                       </div>
                       <small>{review.mode}</small>
+                      {selected && (
+                        <button
+                          className="back"
+                          onClick={() => {
+                            setSelected(undefined);
+                            origin.current?.focus();
+                            origin.current?.scrollIntoView({ block: "center" });
+                          }}
+                        >
+                          ← Back to finding
+                        </button>
+                      )}
                     </div>
                     <div className="paper">
                       <label htmlFor="reply">Client reply</label>
@@ -509,28 +540,13 @@ export default function Workspace() {
                           <div className="line">
                             <button
                               onClick={() => {
-                                setPrevious(review);
-                                update({
-                                  ...review,
-                                  rows: [
-                                    ...review.rows.filter(
-                                      (old) =>
-                                        (row.target
-                                          ? old.quote !== row.target
-                                          : old.key !== row.key) ||
-                                        old.status === "Excluded",
-                                    ),
-                                    { ...row, reply: true },
-                                  ],
-                                  replies: [...review.replies, reply],
-                                  approved:
-                                    row.target && row.key === "task"
-                                      ? [...review.approved, row.quote]
-                                      : review.approved,
-                                });
-                                setChanges(
-                                  changes.filter((other) => other !== row),
-                                );
+                                if (update(applyReply(review, row, reply))) {
+                                  setPrevious(review);
+                                  setSelected(undefined);
+                                  setChanges(
+                                    changes.filter((other) => other !== row),
+                                  );
+                                }
                               }}
                             >
                               Approve
@@ -550,14 +566,18 @@ export default function Workspace() {
                       {previous && (
                         <button
                           onClick={() => {
-                            update({
-                              ...previous,
-                              approved: review.approved.filter((q) =>
-                                previous.rows.some(
-                                  (r) => r.quote === q && r.key === "task",
+                            if (
+                              !update({
+                                ...review,
+                                rows: previous.rows,
+                                exclusions: previous.exclusions,
+                                replies: previous.replies,
+                                approved: review.approved.filter((id) =>
+                                  previous.rows.some((d) => d.id === id),
                                 ),
-                              ),
-                            });
+                              })
+                            )
+                              return;
                             setPrevious(undefined);
                             setSelected(undefined);
                             setChanges([]);
@@ -582,89 +602,36 @@ export default function Workspace() {
                       ))}
                     </div>
                     {tab === 0 ? (
-                      <div id="findings">
-                        {["Confirmed", "Unclear", "Missing", "Excluded"].map(
-                          (status) =>
-                            review.rows
-                              .filter((row) => row.status === status)
-                              .map((row, i) => {
-                                const included = review.approved.includes(
-                                  row.quote,
-                                );
-                                return (
-                                  <article key={status + i}>
-                                    <b className={status.toLowerCase()}>
-                                      {status}
-                                    </b>
-                                    <div>
-                                      {row.message !== row.quote && row.message}
-                                      {row.quote && (
-                                        <button
-                                          onClick={() => {
-                                            if (row.duplicate) {
-                                              setNotice(
-                                                "Repeated quote. Edit the request to clarify the wording.",
-                                              );
-                                              return;
-                                            }
-                                            setSelected(row);
-                                            source.current?.scrollIntoView({
-                                              block: "center",
-                                            });
-                                          }}
-                                        >
-                                          “{row.quote}” ↗
-                                        </button>
-                                      )}
-                                      {row.key === "task" &&
-                                        status === "Confirmed" && (
-                                          <button
-                                            className="approve"
-                                            aria-pressed={included}
-                                            onClick={() =>
-                                              update({
-                                                ...review,
-                                                approved: included
-                                                  ? review.approved.filter(
-                                                      (q) => q !== row.quote,
-                                                    )
-                                                  : [
-                                                      ...review.approved,
-                                                      row.quote,
-                                                    ],
-                                              })
-                                            }
-                                          >
-                                            {included
-                                              ? "✓ Included · Remove"
-                                              : "Add to checklist"}
-                                          </button>
-                                        )}
-                                    </div>
-                                  </article>
-                                );
-                              }),
-                        )}
-                      </div>
+                      <Findings
+                        review={review}
+                        update={update}
+                        selected={selected}
+                        trace={(d, button) => {
+                          origin.current = button;
+                          setSelected(d);
+                          requestAnimationFrame(() => {
+                            const mark = source.current?.querySelector("mark");
+                            mark?.focus({ preventScroll: true });
+                            mark?.scrollIntoView({ block: "center" });
+                          });
+                        }}
+                      />
                     ) : (
                       <div id="output">
-                        {tab === 1 && !review.approved.length && (
-                          <p>
-                            Approve deliverables in Review to add them to the
-                            checklist.
-                          </p>
-                        )}
+                        <OutputTools
+                          review={review}
+                          tab={tab}
+                          update={update}
+                          draft={draft}
+                          value={value}
+                          setText={editOutput}
+                        />
                         <textarea
                           ref={draft}
                           id="draft"
                           aria-label="Editable output"
                           value={value}
-                          onChange={(e) =>
-                            setReview({
-                              ...review,
-                              edits: { ...review.edits, [tab]: e.target.value },
-                            })
-                          }
+                          onChange={(e) => editOutput(e.target.value)}
                         />
                         <div className="line">
                           <button
@@ -686,6 +653,7 @@ export default function Workspace() {
                                 await navigator.clipboard.writeText(value);
                                 setNotice("Copied");
                               } catch {
+                                draft.current?.focus();
                                 draft.current?.select();
                                 setNotice("Text selected. Use Copy.");
                               }

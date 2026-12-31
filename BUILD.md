@@ -23,3 +23,24 @@ Branch feature/fullstack, baseline tag guest-baseline. npm run build, npm run ch
 ## Guest workspace checkpoint
 
 Restored the d6376b0 source snapshot and preserved the earlier guest archive independently. Updated the entry screen, examples, navigation, responsive review, reply handling and local scope checks. Added a Chromium workflow. Local npm test, lint, type checking and Next production build passed. Chromium passed guest clipboard and selective reply/undo tests with horizontal overflow checks at 320, 390, 768 and 1440 CSS pixels. The last adjustment changed heading hierarchy after the browser run. The standalone local entry screen then returned zero automated axe violations. Provider calls in the regression suite were simulated. No new Vercel release, real-phone test, Firefox/WebKit run or organizer verification is claimed.
+
+## Decision editor release · 31 December 2026
+
+The following tracker tasks were implemented and tested in this release.
+
+| Task | Result | Evidence |
+| --- | --- | --- |
+| 11 | Versioned decision records with IDs, source IDs, categories and offsets. Exclusions and approvals stored separately. | app/decisions.ts, tests/decisions.test.ts |
+| 14 | Exact source slices, emoji and newline handling, ambiguous repeats flagged. | Decision tests and mobile quote test |
+| 15 | Conditional work stays open. Negative scope stays outside tasks. Separate design review and launch stages. | Six guarded examples and two date cases |
+| 16 | Logo requests avoid page questions. Existing assets and client dependencies are separate from builder work. | Ownership fixture |
+| 18 | Split review, focusable highlights and return to the triggering finding. | Chromium 320, 390, 768 and 1440 CSS pixels |
+| 19 | Approve, edit, reject and restore. Changed wording clears approval and is labelled manually edited. | Chromium edit and restore journey |
+| 20 | Deliverables, agreed details, exclusions, pending decisions and independent completion ticks. | Checklist survives reload with draft saving enabled |
+| 21 | Five priority questions, expand, edit, reorder and copy. | Six-question fixture and browser test |
+| 22 | Exact clipboard equality for both edited outputs, including newlines and completed items. Denied clipboard selects text. | Chromium clipboard grant and simulated denial |
+| 26 | An approved date leaves content ownership pending. An explicit withdrawal reopens the date. | Decision tests and mobile browser journey |
+
+Run npm test, npm run check, npm run lint and npm run build. Start the app, then run npx playwright test guest.spec.js. The local release passed legacy checks, 15 Vitest cases and four Chromium journeys. Gemini responses were simulated. The Vercel preview was dpl_8RmjvPv6Qh2r6q9V3fKztC1UmnKQ. Production build requested from that same source as dpl_mCY9o4VbTKxJG8iLTQDH1N7XrcHa. Previous production deployment dpl_3sfdXKdn3eUt8QnUBVGGEd1CgupM.
+
+Remaining checks include live provider credentials, real mobile devices, Firefox and WebKit, provider rate limiting and revision-safe server reply handling. No organizer submission is recorded.
