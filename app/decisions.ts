@@ -192,7 +192,7 @@ export function generate(r: Review) {
       ? work.map(
           (d) => (r.completed.includes(d.id) ? "☑ " : "☐ ") + label(r, d),
         )
-      : ["To be confirmed"]),
+      : ["No approved deliverables yet"]),
     ...(details.length
       ? ["", "Agreed details", ...new Set(details.map((d) => d.quote))]
       : []),
@@ -294,6 +294,19 @@ export function reconcile(
     to = generate(after);
   for (const tab of [1, 2] as const) {
     if (edits[tab] === undefined || from[tab] === to[tab]) continue;
+    // Preserve surrounding notes byte-for-byte when the generated body is intact.
+    const offset = edits[tab].indexOf(from[tab]);
+    if (
+      from[tab] &&
+      offset !== -1 &&
+      offset === edits[tab].lastIndexOf(from[tab])
+    ) {
+      edits[tab] =
+        edits[tab].slice(0, offset) +
+        to[tab] +
+        edits[tab].slice(offset + from[tab].length);
+      continue;
+    }
     const old = from[tab].split("\n"),
       next = to[tab].split("\n"),
       lines = edits[tab].split("\n");

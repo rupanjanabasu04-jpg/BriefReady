@@ -52,3 +52,26 @@ test("long messages stay editable, manual approval and exact file export", async
   await click("Save .txt");
   expect(fs.readFileSync(await (await pending).path(), "utf8")).toBe(value);
 });
+
+test("undoing copy ownership preserves a separately chosen deadline", async ({
+  page,
+}) => {
+  await open(page);
+  page.on("dialog", (d) => d.accept());
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).first().click();
+  await page
+    .locator("#request")
+    .fill("Build a website. Launch on 3 May. Launch on 8 May.");
+  await click("Review request");
+  await page.locator("#reply").fill("We supply the copy.");
+  await click("Preview changes →");
+  await click("Approve");
+  await click("Use this deadline");
+  await click("Undo last approval");
+  await click("Brief");
+  await expect(page.locator("#draft")).toHaveValue(
+    /3 May[\s\S]*Who will supply/,
+  );
+  await expect(page.locator("#draft")).not.toHaveValue(/8 May|We supply/);
+});

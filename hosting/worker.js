@@ -1,21 +1,41 @@
 import { reviewRequest } from "../app/api/review/handler";
-import { POST as reply } from "../app/api/reply/route";
+import { replyRequest } from "../app/api/reply/handler";
+import { sharedLimit } from "./quota.mjs";
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === "/api/review" || path === "/api/reply") {
-      const headers = new Headers(request.headers);
-      headers.set(
-        "x-vercel-forwarded-for",
-        request.headers.get("cf-connecting-ip") || "shared",
+    if (path === "/api/capabilities")
+      return Response.json(
+        { gemini: !!env.GEMINI_API_KEY },
+        { headers: { ...security, "Cache-Control": "no-store" } },
       );
-      const input = new Request(request, { headers });
-      const response =
-        request.method === "POST"
-          ? await (path === "/api/review"
-              ? reviewRequest(input, env)
-              : reply(input))
-          : new Response(null, { status: 405, headers: { Allow: "POST" } });
+    if (path === "/api/review" || path === "/api/reply") {
+      const limit = (_req, scope, max = 30) =>
+        sharedLimit(
+          env.DB,
+          request.headers.get("cf-connecting-ip"),
+          scope,
+          max,
+        );
+      let response;
+      try {
+        response =
+          request.method !== "POST"
+            ? new Response(null, { status: 405, headers: { Allow: "POST" } })
+            : path === "/api/review"
+              ? await reviewRequest(request, env, limit)
+              : await replyRequest(request, limit);
+      } catch {
+        response = Response.json(
+          { error: "Service unavailable", requestId: crypto.randomUUID() },
+          { status: 503 },
+        );
+      }
+      if (response.status === 429)
+        response.headers.set(
+          "Retry-After",
+          String(60 - (Math.floor(Date.now() / 1000) % 60)),
+        );
       for (const [name, value] of Object.entries(security))
         response.headers.set(name, value);
       response.headers.set("Cache-Control", "no-store");

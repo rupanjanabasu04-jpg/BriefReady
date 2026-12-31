@@ -1,13 +1,15 @@
 import { expect, it } from "vitest";
 import { analyze } from "../dist/review";
 import {
+  change,
+  reconcile,
   addExcerpt,
   chooseDeadline,
   createReview,
   generate,
   tasks,
 } from "../app/decisions";
-import { acceptPatch, propose } from "../app/patches";
+import { acceptPatch, propose, undoReply } from "../app/patches";
 import { POST as extract } from "../app/api/review/route";
 import { POST as preview } from "../app/api/reply/route";
 import { body, limited } from "../app/limits";
@@ -98,4 +100,37 @@ it("handles a menu-only clarification with a phone order note", () => {
     status: "Excluded",
     quote: "Menu only for launch",
   });
+});
+it("never revives an amendment or completion when a reply id is reused", () => {
+  const before = review("Make a menu. Maybe add online ordering later.");
+  const message = "Include online ordering at launch.";
+  const patch = propose(before, message)[0];
+  const accepted = acceptPatch(before, patch, message);
+  const item = tasks(accepted)[0];
+  const edited = change(accepted, item, "amend", "Something unapproved");
+  const undone = undoReply(edited, { before, targets: patch.targets });
+  const next = acceptPatch(undone, propose(undone, message)[0], message);
+  expect(generate(next)[1]).toContain("☐ Include online ordering");
+  expect(generate(next)[1]).not.toContain("Something unapproved");
+});
+it("keeps questions outside agreed details after a task edit and a date approval", () => {
+  const r = review("Build a website. Launch on 3 May. Launch on 8 May.");
+  const website = r.rows.find((d) => d.key === "task")!;
+  const approved = change(r, website, "approve");
+  approved.edits[1] = generate(approved)[1] + "\nMy note";
+  const edited = reconcile(
+    approved,
+    change(approved, website, "amend", "Sell online"),
+    () => false,
+  );
+  const reply = "Launch on 7 June. We supply the copy.";
+  const next = reconcile(
+    edited,
+    acceptPatch(edited, propose(edited, reply)[0], reply),
+    () => false,
+  );
+  expect(next.edits[1]).toBe(generate(next)[1] + "\nMy note");
+  expect(next.edits[1]).toMatch(
+    /No approved deliverables yet\n\nAgreed details\nLaunch on 7 June\n\nTo be confirmed\nHow many/,
+  );
 });

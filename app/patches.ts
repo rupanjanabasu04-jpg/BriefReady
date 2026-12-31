@@ -85,3 +85,34 @@ export function acceptPatch(review: Review, patch: Patch, source: string) {
   const next = applyReply(review, item, reply, targets);
   return next === review ? review : { ...next, revision: base + 1 };
 }
+
+export type ReplyUndo = { before: Review; targets: string[] };
+
+// Only undo the last reply. Preserve later manual decisions, ticks and excerpts.
+export function undoReply(r: Review, { before, targets }: ReplyUndo): Review {
+  if (r.replies.length !== before.replies.length + 1) return r;
+  const source = "reply-" + before.replies.length;
+  const application = [...r.rows, ...r.exclusions].find(
+    (d) => d.sourceId === source,
+  );
+  if (!application) return r;
+  const restore = (current: Review["rows"], old: Review["rows"]) => {
+    const retained = current.filter((d) => d.sourceId !== source);
+    old.forEach((d, i) => {
+      if (targets.includes(d.id)) retained.splice(i, 0, d);
+    });
+    return retained;
+  };
+  const amendments = { ...r.amendments };
+  delete amendments[application.id];
+  return {
+    ...r,
+    amendments,
+    rows: restore(r.rows, before.rows),
+    exclusions: restore(r.exclusions, before.exclusions),
+    replies: before.replies,
+    approved: r.approved.filter((id) => id !== application.id),
+    completed: r.completed.filter((id) => id !== application.id),
+    rejected: r.rejected.filter((id) => id !== application.id),
+  };
+}

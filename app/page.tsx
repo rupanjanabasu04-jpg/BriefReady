@@ -23,7 +23,13 @@ import {
   Plus,
 } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { propose, acceptPatch, type Patch } from "./patches";
+import {
+  propose,
+  acceptPatch,
+  undoReply,
+  type ReplyUndo,
+  type Patch,
+} from "./patches";
 import { analyze } from "../dist/review";
 import { readDraft, writeDraft, type Review } from "./drafts";
 
@@ -60,13 +66,26 @@ export default function Workspace() {
   const [review, setReview] = useState<Review>();
   const [editing, setEditing] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/capabilities", { signal: controller.signal, cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted) setAvailable(data?.gemini === true);
+      })
+      .catch(() => {
+        /* Local review remains available offline. */
+      });
+    return () => controller.abort();
+  }, []);
   const [ai, setAI] = useState(false);
   const [save, setSave] = useState(false);
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(0);
   const [reply, setReply] = useState("");
   const [changes, setChanges] = useState<Patch[]>([]);
-  const [previous, setPrevious] = useState<Review>();
+  const [previous, setPrevious] = useState<ReplyUndo>();
   const [selected, setSelected] = useState<Decision>();
   const origin = useRef<HTMLButtonElement | null>(null);
   const draft = useRef<HTMLTextAreaElement>(null);
@@ -388,16 +407,20 @@ export default function Workspace() {
                       </p>
                     )}
                     <div className="line controls">
-                      <label className="mode">
-                        <input
-                          type="checkbox"
-                          disabled={busy}
-                          checked={ai}
-                          onChange={(e) => setAI(e.target.checked)}
-                        />
-                        <Sparkles />
-                        Use Gemini
-                      </label>
+                      {available ? (
+                        <label className="mode">
+                          <input
+                            type="checkbox"
+                            disabled={busy}
+                            checked={ai}
+                            onChange={(e) => setAI(e.target.checked)}
+                          />
+                          <Sparkles />
+                          Use Gemini
+                        </label>
+                      ) : (
+                        <span className="mode">Local review</span>
+                      )}
                       {busy && (
                         <button
                           type="button"
@@ -616,7 +639,10 @@ export default function Workspace() {
                               onClick={() => {
                                 const next = acceptPatch(review, row, reply);
                                 if (next !== review && update(next)) {
-                                  setPrevious(review);
+                                  setPrevious({
+                                    before: review,
+                                    targets: row.targets,
+                                  });
                                   setSelected(undefined);
                                   setChanges(
                                     propose(
@@ -651,31 +677,7 @@ export default function Workspace() {
                       {previous && (
                         <button
                           onClick={() => {
-                            if (
-                              !update({
-                                ...review,
-                                rows: [
-                                  ...previous.rows,
-                                  ...review.rows.filter(
-                                    (d) =>
-                                      d.manual &&
-                                      !previous.rows.some(
-                                        (old) => old.id === d.id,
-                                      ),
-                                  ),
-                                ],
-                                exclusions: previous.exclusions,
-                                replies: previous.replies,
-                                approved: review.approved.filter(
-                                  (id) =>
-                                    previous.rows.some((d) => d.id === id) ||
-                                    review.rows.some(
-                                      (d) => d.manual && d.id === id,
-                                    ),
-                                ),
-                              })
-                            )
-                              return;
+                            if (!update(undoReply(review, previous))) return;
                             setPrevious(undefined);
                             setSelected(undefined);
                             setChanges([]);

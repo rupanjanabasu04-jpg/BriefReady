@@ -18,6 +18,9 @@ test("27 migrates the old draft, reloads, blocks a stale second tab and clears",
   page,
   context,
 }) => {
+  await page.route("**/api/capabilities", (route) =>
+    route.fulfill({ json: { gemini: true } }),
+  );
   await open(page);
   await page.evaluate(
     (d) => localStorage.setItem("briefready", JSON.stringify(d)),
@@ -81,6 +84,9 @@ test("27 migration write refusal preserves original and leaves memory review ava
       throw new DOMException("Full", "QuotaExceededError");
     };
   }, legacy);
+  await page.route("**/api/capabilities", (route) =>
+    route.fulfill({ json: { gemini: true } }),
+  );
   await open(page);
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem("briefready"))),
@@ -97,6 +103,9 @@ test("28 malformed JSON, quota, missing configuration, timeout and retry", async
     const original = AbortSignal.timeout.bind(AbortSignal);
     AbortSignal.timeout = (ms) => original(ms === 20000 ? 800 : ms);
   });
+  await page.route("**/api/capabilities", (route) =>
+    route.fulfill({ json: { gemini: true } }),
+  );
   await open(page);
   page.on("dialog", (d) => d.accept());
   let attempt = 0;
@@ -128,6 +137,9 @@ test("28 reset cancels pending review, offline local mode needs no request", asy
   page,
   context,
 }) => {
+  await page.route("**/api/capabilities", (route) =>
+    route.fulfill({ json: { gemini: true } }),
+  );
   await open(page);
   page.on("dialog", (d) => d.accept());
   let requests = 0;

@@ -39,8 +39,13 @@ function failure(status: number) {
 export async function reviewRequest(
   request: Request,
   settings: { GEMINI_API_KEY?: string; GEMINI_MODEL?: string },
+  limit: (
+    req: Request,
+    scope: string,
+    max?: number,
+  ) => boolean | Promise<boolean> = limited,
 ) {
-  if (limited(request, "review")) return failure(429);
+  if (await limit(request, "review")) return failure(429);
   const parsed = input.safeParse(await body(request, 65536));
   if (!parsed.success) return failure(400);
   if (parsed.data.mode === "rules") {
@@ -52,7 +57,7 @@ export async function reviewRequest(
       { headers: { "Cache-Control": "no-store" } },
     );
   }
-  if (limited(request, "provider", 8)) return failure(429);
+  if (await limit(request, "provider", 8)) return failure(429);
   const apiKey = settings.GEMINI_API_KEY;
   if (!apiKey) return failure(503);
   const { text } = parsed.data;
