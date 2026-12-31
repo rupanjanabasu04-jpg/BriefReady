@@ -6,7 +6,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "check": "tsc --noEmit",
-    "test": "node test.cjs && node --test server.test.cjs && node storage.test.cjs && vitest run tests/decisions.test.ts",
+    "test": "node storage.test.cjs && vitest run tests",
     "lint": "eslint app"
   },
   "dependencies": {

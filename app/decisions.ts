@@ -26,6 +26,7 @@ export type Decision = Readonly<
 >;
 export type Review = {
   version: 2;
+  revision?: number;
   text: string;
   mode: string;
   rows: Decision[];
@@ -74,7 +75,13 @@ export function decision(
     sourceId,
     start,
     end,
-    category: categories[key] ?? "Other",
+    category:
+      key === "task" &&
+      /^(contact form|search bar|login|shopping cart|checkout|online ordering|online payments|booking system)$/i.test(
+        quote,
+      )
+        ? "Feature"
+        : (categories[key] ?? "Other"),
     id: [sourceId, key, start, end, status].join(":"),
   };
 }
@@ -238,6 +245,7 @@ export function applyReply(
   r: Review,
   proposal: Finding,
   reply: string,
+  targets?: string[],
 ): Review {
   const row = decision(
     { ...proposal, reply: true },
@@ -245,7 +253,11 @@ export function applyReply(
     "reply-" + r.replies.length,
   );
   const matches = (old: Decision) =>
-    proposal.target ? old.quote === proposal.target : old.key === proposal.key;
+    targets
+      ? targets.includes(old.id)
+      : proposal.target
+        ? old.quote === proposal.target
+        : old.key === proposal.key;
   if (
     !r.rows.some(matches) ||
     r.rows.some(

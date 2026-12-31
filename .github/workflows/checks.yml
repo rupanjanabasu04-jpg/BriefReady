@@ -18,4 +18,4 @@ jobs:
       - run: |
           npm start -- -H 127.0.0.1 &
           curl --retry 15 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:3000/ -o /dev/null
-          BASE_URL=http://127.0.0.1:3000 npx playwright test guest.spec.js
+          BASE_URL=http://127.0.0.1:3000 npx playwright test

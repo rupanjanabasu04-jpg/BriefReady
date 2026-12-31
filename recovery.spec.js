@@ -1,0 +1,152 @@
+const { test, expect } = require("@playwright/test");
+const origin = process.env.BASE_URL || "http://127.0.0.1:3100";
+const legacy = {
+  text: "Make a logo.",
+  rows: [{ key: "task", quote: "logo", message: "logo", status: "Confirmed" }],
+  mode: "Local review",
+  replies: [],
+  approved: ["logo"],
+  edits: { 1: "Saved note" },
+};
+async function open(page) {
+  page.setDefaultTimeout(12000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(origin);
+  await page.waitForLoadState("networkidle");
+}
+test("27 migrates the old draft, reloads, blocks a stale second tab and clears", async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  await page.evaluate(
+    (d) => localStorage.setItem("briefready", JSON.stringify(d)),
+    legacy,
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await expect(page.locator("#draft")).toHaveValue("Saved note");
+  expect(
+    await page.evaluate(() => localStorage.getItem("briefready")),
+  ).toBeNull();
+  const second = await context.newPage();
+  await open(second);
+  await second.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.locator("#draft").fill("First tab revision");
+  await page.waitForFunction(async () => {
+    const db = await new Promise((resolve) => {
+      const q = indexedDB.open("briefready-workspace");
+      q.onsuccess = () => resolve(q.result);
+    });
+    return new Promise((resolve) => {
+      const q = db.transaction("drafts").objectStore("drafts").get("active");
+      q.onsuccess = () => {
+        db.close();
+        resolve(q.result?.value.edits[1] === "First tab revision");
+      };
+    });
+  });
+  await second.locator("#draft").fill("Other change");
+  await expect(second.getByRole("status")).toContainText("newer draft");
+  await second.reload();
+  await second.getByRole("button", { name: "Brief", exact: true }).click();
+  await expect(second.locator("#draft")).toHaveValue("First tab revision");
+  await second.getByLabel("Remember draft").uncheck();
+  await expect
+    .poll(() =>
+      second.evaluate(async () => {
+        const db = await new Promise((resolve) => {
+          const q = indexedDB.open("briefready-workspace");
+          q.onsuccess = () => resolve(q.result);
+        });
+        return new Promise((resolve) => {
+          const q = db.transaction("drafts").objectStore("drafts").count();
+          q.onsuccess = () => {
+            db.close();
+            resolve(q.result);
+          };
+        });
+      }),
+    )
+    .toBe(0);
+  await second.reload();
+  await expect(second.locator("#request")).toHaveValue("");
+});
+test("27 migration write refusal preserves original and leaves memory review available", async ({
+  page,
+}) => {
+  await page.addInitScript((d) => {
+    localStorage.setItem("briefready", JSON.stringify(d));
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException("Full", "QuotaExceededError");
+    };
+  }, legacy);
+  await open(page);
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("briefready"))),
+  ).toEqual(legacy);
+  await page.locator("#request").fill("Make a flyer.");
+  await page.locator("#request").press("Control+Enter");
+  await expect(page.locator("#findings")).toContainText("flyer");
+});
+test("28 malformed JSON, quota, missing configuration, timeout and retry", async ({
+  page,
+}) => {
+  test.setTimeout(110000);
+  await page.addInitScript(() => {
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => original(ms === 20000 ? 800 : ms);
+  });
+  await open(page);
+  page.on("dialog", (d) => d.accept());
+  let attempt = 0;
+  await page.route("**/api/review", async (route) => {
+    const i = attempt++;
+    if (i === 3) {
+      await new Promise((resolve) => setTimeout(resolve, 1700));
+      return route.fulfill({ json: { rows: legacy.rows } }).catch(() => {});
+    }
+    return route.fulfill({
+      status: [200, 429, 503][i] || 502,
+      body: "{broken",
+    });
+  });
+  await page.locator("#request").fill(legacy.text);
+  await page.getByLabel("Use Gemini").check();
+  for (let i = 0; i < 4; i++) {
+    if (i) await page.getByRole("button", { name: "Edit request" }).click();
+    await expect(page.locator("#request")).toHaveValue(legacy.text);
+    await page.getByRole("button", { name: "Review request" }).click();
+    await expect(page.locator("#work")).toContainText("Gemini unavailable");
+    if (!i)
+      await page.getByRole("button", { name: "Add to checklist" }).click();
+    await expect(page.locator("#findings")).toContainText("Included");
+  }
+  expect(attempt).toBe(4);
+});
+test("28 reset cancels pending review, offline local mode needs no request", async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  page.on("dialog", (d) => d.accept());
+  let requests = 0;
+  await page.route("**/api/review", async (route) => {
+    requests++;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.fulfill({ json: { rows: legacy.rows } }).catch(() => {});
+  });
+  await page.locator("#request").fill(legacy.text);
+  await page.getByLabel("Use Gemini").check();
+  const pending = page.waitForRequest("**/api/review");
+  await page.locator("#request").press("Control+Enter");
+  await pending;
+  await page.getByRole("button", { name: "New brief", exact: true }).click();
+  await context.setOffline(true);
+  await page.locator("#request").fill("Make a poster.");
+  await page.locator("#request").press("Control+Enter");
+  await expect(page.locator("#findings")).toContainText("poster");
+  await page.waitForTimeout(3200);
+  expect(requests).toBe(1);
+  await expect(page.locator("#findings")).not.toContainText("logo");
+});

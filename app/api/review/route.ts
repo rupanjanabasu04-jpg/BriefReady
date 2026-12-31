@@ -4,6 +4,7 @@ import { decision } from "../../decisions";
 import { analyze } from "../../../dist/review";
 
 const input = z.object({
+  mode: z.enum(["rules", "gemini"]).default("gemini"),
   text: z
     .string()
     .max(10000)
@@ -30,13 +31,22 @@ const shape = z.array(
 );
 function failure(status: number) {
   return Response.json(
-    { error: "Review unavailable" },
+    { error: "Review unavailable", requestId: crypto.randomUUID() },
     { status, headers: { "Cache-Control": "no-store" } },
   );
 }
 export async function POST(request: Request) {
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return failure(400);
+  if (parsed.data.mode === "rules") {
+    const rows = analyze(parsed.data.text).map((row) =>
+      decision(row, parsed.data.text, "request"),
+    );
+    return Response.json(
+      { rows, mode: "rules", requestId: crypto.randomUUID() },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return failure(503);
   const { text } = parsed.data;
@@ -136,7 +146,7 @@ export async function POST(request: Request) {
     if (!rows.length) throw Error("Empty review");
     const checked = rows.map((row) => decision(row, text, "request"));
     return Response.json(
-      { rows: checked },
+      { rows: checked, mode: "gemini", requestId: crypto.randomUUID() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {

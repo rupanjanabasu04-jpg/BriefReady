@@ -23,7 +23,8 @@ import {
   Plus,
 } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { analyze, replyChanges, type Finding } from "../dist/review";
+import { propose, acceptPatch, type Patch } from "./patches";
+import { analyze } from "../dist/review";
 import { readDraft, writeDraft, type Review } from "./drafts";
 
 const example =
@@ -44,7 +45,6 @@ const samples = [
 const tabs = ["Review", "Brief", "Questions"];
 import {
   createReview,
-  applyReply,
   output,
   evidenceFor,
   reconcile,
@@ -64,13 +64,14 @@ export default function Workspace() {
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(0);
   const [reply, setReply] = useState("");
-  const [changes, setChanges] = useState<Finding[]>([]);
+  const [changes, setChanges] = useState<Patch[]>([]);
   const [previous, setPrevious] = useState<Review>();
   const [selected, setSelected] = useState<Decision>();
   const origin = useRef<HTMLButtonElement | null>(null);
   const draft = useRef<HTMLTextAreaElement>(null);
   const source = useRef<HTMLDivElement>(null);
   const started = useRef(false);
+  const hydrated = useRef<Review | undefined>(undefined);
   function loadSample(sample: string) {
     if (
       text.trim() &&
@@ -83,7 +84,7 @@ export default function Workspace() {
     setEditing(true);
     setText(sample);
     setAI(false);
-    if (window.innerWidth <= 760) setToggle(false);
+    if (window.innerWidth <= 800) setToggle(false);
     requestAnimationFrame(() => request.current?.focus());
   }
   useEffect(() => {
@@ -94,6 +95,7 @@ export default function Workspace() {
         setText(saved.text);
         setSave(true);
         if (saved.rows) {
+          hydrated.current = saved;
           setReview(saved);
           setEditing(false);
         }
@@ -106,9 +108,13 @@ export default function Workspace() {
     };
   }, []);
   useEffect(() => {
-    if (save && review)
-      writeDraft(review).catch(() =>
-        setNotice("Could not save this draft. Copy your work before leaving."),
+    if (save && review && review !== hydrated.current)
+      writeDraft(review).catch((error) =>
+        setNotice(
+          error.message === "STALE_DRAFT"
+            ? "A newer draft exists in another tab. Copy your edits before reloading."
+            : "Could not save this draft. Copy your work before leaving.",
+        ),
       );
   }, [review, save]);
   useEffect(() => {
@@ -117,7 +123,7 @@ export default function Workspace() {
     return () => clearTimeout(id);
   }, [notice]);
   async function submit() {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || text.length > 10000 || busy) return;
     if (review && !confirm("Replace this review and its edits?")) return;
     started.current = true;
     let rows = analyze(text);
@@ -183,12 +189,19 @@ export default function Workspace() {
       ),
     );
     if (result === review) return false;
-    setReview(result);
+    setChanges([]);
+    setReview({ ...result, revision: (review.revision ?? 0) + 1 });
     return true;
   }
   function editOutput(value: string) {
-    if (review)
-      setReview({ ...review, edits: { ...review.edits, [tab]: value } });
+    if (!review) return;
+    setChanges([]);
+
+    setReview({
+      ...review,
+      revision: (review.revision ?? 0) + 1,
+      edits: { ...review.edits, [tab]: value },
+    });
   }
   function reset() {
     if ((review || text) && !confirm("Clear this brief and its saved copy?"))
@@ -511,7 +524,7 @@ export default function Workspace() {
                       />
                       <button
                         onClick={() => {
-                          const proposals = replyChanges(review.rows, reply);
+                          const proposals = propose(review, reply);
                           setChanges(proposals);
                           if (!proposals.length)
                             setNotice(
@@ -524,14 +537,10 @@ export default function Workspace() {
                       {changes.map((row) => (
                         <article key={row.key}>
                           {review.rows
-                            .filter((old) =>
-                              row.target
-                                ? old.quote === row.target
-                                : old.key === row.key,
-                            )
-                            .map((old) => old.quote || "Pending")
+                            .filter((old) => row.targets.includes(old.id))
+                            .map((old) => old.quote || old.message)
                             .join(" / ")}{" "}
-                          → {row.quote}
+                          → <strong>{row.quote}</strong>
                           {row.target && (
                             <p>
                               {row.status === "Excluded"
@@ -542,11 +551,22 @@ export default function Workspace() {
                           <div className="line">
                             <button
                               onClick={() => {
-                                if (update(applyReply(review, row, reply))) {
+                                const next = acceptPatch(review, row, reply);
+                                if (next !== review && update(next)) {
                                   setPrevious(review);
                                   setSelected(undefined);
                                   setChanges(
-                                    changes.filter((other) => other !== row),
+                                    propose(
+                                      {
+                                        ...next,
+                                        revision: (review.revision ?? 0) + 1,
+                                      },
+                                      reply,
+                                    ).filter((p) =>
+                                      changes.some(
+                                        (c) => c !== row && c.key === p.key,
+                                      ),
+                                    ),
                                   );
                                 }
                               }}
@@ -641,7 +661,12 @@ export default function Workspace() {
                               if (confirm("Restore generated text?")) {
                                 const edits = { ...review.edits };
                                 delete edits[tab];
-                                setReview({ ...review, edits });
+                                setChanges([]);
+                                setReview({
+                                  ...review,
+                                  revision: (review.revision ?? 0) + 1,
+                                  edits,
+                                });
                               }
                             }}
                           >
@@ -677,6 +702,7 @@ export default function Workspace() {
                     type="checkbox"
                     checked={save}
                     onChange={(e) => {
+                      hydrated.current = undefined;
                       setSave(e.target.checked);
                       if (!e.target.checked)
                         writeDraft().catch(() =>
