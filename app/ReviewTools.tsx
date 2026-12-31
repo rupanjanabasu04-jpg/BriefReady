@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   change,
+  chooseDeadline,
   questions,
   label,
   tasks,
@@ -52,6 +53,7 @@ export function Findings({
                 <div>
                   <b className={status.toLowerCase()}>{status}</b>
                   <small>{d.category}</small>
+                  {d.corroborated && <small>Gemini match</small>}
                 </div>
                 <div>
                   {d.message !== d.quote && <p>{d.message}</p>}
@@ -69,6 +71,28 @@ export function Findings({
                         “{d.quote}” <Link2 />
                       </button>
                     ))}
+                  {d.key === "date" &&
+                    d.message.startsWith("Conflicting") &&
+                    !d.duplicate &&
+                    r.rows.filter(
+                      (row) =>
+                        row.key === "date" &&
+                        row.message.startsWith("Conflicting"),
+                    ).length > 1 && (
+                      <button
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "Use this deadline instead of the other dates? " +
+                                d.quote,
+                            )
+                          )
+                            update(chooseDeadline(r, d));
+                        }}
+                      >
+                        Use this deadline
+                      </button>
+                    )}
                   {task &&
                     (edit === d.id ? (
                       <div className="amend">

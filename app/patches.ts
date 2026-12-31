@@ -9,12 +9,49 @@ export type Patch = Finding & {
 };
 export function propose(review: Review, source: string): Patch[] {
   if (!source.trim() || source.length > 10000) return [];
-  return replyChanges(review.rows, source).flatMap((item) => {
-    const targets = review.rows.filter((d) =>
-      item.target
-        ? d.key === "condition" && d.quote === item.target
-        : d.key === item.key,
+  const all = [...review.rows, ...review.exclusions];
+  const ordering = all.filter(
+    (d) =>
+      !d.duplicate &&
+      ((d.key === "condition" && /online ordering/i.test(d.quote)) ||
+        /^(?:include )?online ordering(?: at launch)?$/i.test(d.quote) ||
+        /^(?:no|exclude|do not include) online ordering(?: at launch)?$/i.test(
+          d.quote,
+        ) ||
+        d.message === "Online ordering excluded at launch"),
+  );
+  const include = /^include online ordering at launch[.!]?$/i.test(
+    source.trim(),
+  );
+  const exclude =
+    /^(?:no online ordering|menu only for launch(?:[.!]\s*we[’']ll take orders by phone)?)[.!]?$/i.test(
+      source.trim(),
     );
+  if (ordering.length === 1 && (include || exclude)) {
+    const old = ordering[0];
+    if (
+      (include && old.status === "Confirmed") ||
+      (exclude && old.status === "Excluded")
+    )
+      return [];
+    return [
+      {
+        source,
+        base: review.revision ?? 0,
+        targets: [old.id],
+        target: old.quote,
+        status: include ? "Confirmed" : "Excluded",
+        key: include ? "task" : "condition",
+        quote: source.trim().split(/[.!]/)[0],
+        message: include
+          ? "Include online ordering"
+          : "Online ordering excluded at launch",
+      },
+    ];
+  }
+  return replyChanges(review.rows, source).flatMap((item) => {
+    if (item.target) return [];
+    const targets = review.rows.filter((d) => d.key === item.key);
     if (
       !targets.length ||
       targets.some((d) => d.status === item.status && d.quote === item.quote) ||

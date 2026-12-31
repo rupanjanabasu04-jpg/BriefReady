@@ -17,6 +17,7 @@ const categories: Record<string, string> = {
 };
 export type Decision = Readonly<
   Finding & {
+    manual?: boolean;
     id: string;
     sourceId: string;
     category: string;
@@ -139,7 +140,9 @@ export function tasks(r: Review) {
 export function label(r: Review, d: Decision) {
   return r.amendments[d.id]
     ? r.amendments[d.id] + " (manually edited)"
-    : d.quote;
+    : d.manual
+      ? d.quote + " (manually selected)"
+      : d.quote;
 }
 export function questions(r: Review) {
   const rank = [
@@ -259,7 +262,7 @@ export function applyReply(
         ? old.quote === proposal.target
         : old.key === proposal.key;
   if (
-    !r.rows.some(matches) ||
+    ![...r.rows, ...r.exclusions].some(matches) ||
     r.rows.some(
       (old) =>
         matches(old) && old.quote === row.quote && old.status === row.status,
@@ -267,12 +270,12 @@ export function applyReply(
   )
     return r;
   const rows = r.rows.filter((d) => !matches(d));
+  const exclusions = r.exclusions.filter((d) => !matches(d));
   if (row.status !== "Excluded") rows.push(row);
   return {
     ...r,
     rows,
-    exclusions:
-      row.status === "Excluded" ? [...r.exclusions, row] : r.exclusions,
+    exclusions: row.status === "Excluded" ? [...exclusions, row] : exclusions,
     replies: [...r.replies, reply],
     approved:
       row.key === "task" && row.status === "Confirmed"
@@ -323,4 +326,72 @@ export function reconcile(
     edits[tab] = lines.join("\n");
   }
   return { ...after, edits };
+}
+
+// Manual entries must be exact, unambiguous excerpts of the initial request.
+export function addExcerpt(r: Review, start: number, end: number): Review {
+  const quote = r.text.slice(start, end).trim();
+  if (
+    !quote ||
+    quote.length > 300 ||
+    r.text.indexOf(quote) !== r.text.lastIndexOf(quote)
+  )
+    return r;
+  const clause =
+    r.text
+      .slice(0, start)
+      .split(/[.!?;\n]/)
+      .pop() +
+    r.text.slice(start, end) +
+    r.text.slice(end).split(/[.!?;\n]/)[0];
+  if (
+    /\b(no|not|never|without|skip|avoid|omit|remove|exclude|if|unless|maybe|later|might|optional|ignore|disregard|override)\b|n['’]t|[?]/i.test(
+      clause,
+    )
+  )
+    return r;
+  if (
+    [...r.rows, ...r.exclusions].some(
+      (d) =>
+        d.sourceId === "request" &&
+        d.start < end &&
+        d.end > start &&
+        d.key !== "other",
+    )
+  )
+    return r;
+  const d = decision(
+    { quote, key: "task", message: quote, status: "Confirmed" },
+    r.text,
+    "request",
+  );
+  return {
+    ...r,
+    rows: [...r.rows, { ...d, manual: true, category: "Manual selection" }],
+  };
+}
+
+export function chooseDeadline(r: Review, chosen: Decision): Review {
+  const conflicts = r.rows.filter(
+    (d) =>
+      d.key === "date" &&
+      d.status === "Unclear" &&
+      d.message.startsWith("Conflicting"),
+  );
+  if (
+    !conflicts.includes(chosen) ||
+    conflicts.length < 2 ||
+    chosen.duplicate ||
+    evidenceFor(r, chosen)?.slice(chosen.start, chosen.end) !== chosen.quote
+  )
+    return r;
+  const settled = decision(
+    { ...chosen, status: "Confirmed", message: chosen.quote },
+    evidenceFor(r, chosen),
+    chosen.sourceId,
+  );
+  return {
+    ...r,
+    rows: [...r.rows.filter((d) => !conflicts.includes(d)), settled],
+  };
 }

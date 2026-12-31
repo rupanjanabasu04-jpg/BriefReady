@@ -44,6 +44,7 @@ const samples = [
 ];
 const tabs = ["Review", "Brief", "Questions"];
 import {
+  addExcerpt,
   createReview,
   output,
   evidenceFor,
@@ -156,7 +157,7 @@ export default function Workspace() {
         });
         rows = data.rows;
         if (controller.signal.aborted) return;
-        mode = "Gemini review";
+        mode = "Local review · Gemini matches marked";
       } catch {
         if (controller.signal.aborted) return;
         mode = "Gemini unavailable · Local review";
@@ -371,7 +372,7 @@ export default function Workspace() {
                         }
                       }}
                       disabled={busy}
-                      maxLength={10000}
+                      aria-invalid={text.length > 10000}
                       required
                       value={text}
                       onChange={(e) => {
@@ -380,6 +381,12 @@ export default function Workspace() {
                       }}
                       placeholder="Paste a client email or message here…"
                     />
+                    {text.length > 10000 && (
+                      <p className="validation" role="alert">
+                        Shorten your request by {text.length - 10000} character
+                        {text.length === 10001 ? "" : "s"}.
+                      </p>
+                    )}
                     <div className="line controls">
                       <label className="mode">
                         <input
@@ -404,7 +411,7 @@ export default function Workspace() {
                       </span>
                       <button
                         className="primary"
-                        disabled={busy || !text.trim()}
+                        disabled={busy || !text.trim() || text.length > 10000}
                       >
                         {busy ? "Checking…" : "Review request"}
                         <ArrowRight />
@@ -497,6 +504,56 @@ export default function Workspace() {
                         )}
                       </div>
                       <small>{review.mode}</small>
+                      {!selected && (
+                        <button
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            const selection = window.getSelection();
+                            const node = document.getElementById("source");
+                            if (
+                              !selection?.rangeCount ||
+                              !node ||
+                              !node.contains(selection.anchorNode) ||
+                              !node.contains(selection.focusNode) ||
+                              selection.isCollapsed
+                            )
+                              return setNotice(
+                                "Select a unique phrase in the client request first.",
+                              );
+                            const range = selection.getRangeAt(0);
+                            const before = range.cloneRange();
+                            before.selectNodeContents(node);
+                            before.setEnd(
+                              range.startContainer,
+                              range.startOffset,
+                            );
+                            const offset = before.toString().length;
+                            const next = addExcerpt(
+                              review,
+                              offset,
+                              offset + range.toString().length,
+                            );
+                            if (next === review)
+                              return setNotice(
+                                "Select a short, unique phrase outside existing or uncertain scope.",
+                              );
+                            if (update(next)) {
+                              setTab(0);
+                              setNotice("Selection added for review.");
+                            }
+                          }}
+                        >
+                          Propose selected text
+                        </button>
+                      )}
+                      {!!review.replies.length && (
+                        <details>
+                          <summary>Reply history</summary>
+                          {review.replies.map((message, i) => (
+                            <p key={i}>{message}</p>
+                          ))}
+                        </details>
+                      )}
                       {selected && (
                         <button
                           className="back"
@@ -515,14 +572,20 @@ export default function Workspace() {
                       <textarea
                         id="reply"
                         value={reply}
-                        maxLength={10000}
+                        aria-invalid={reply.length > 10000}
                         onChange={(e) => {
                           setReply(e.target.value);
                           setChanges([]);
                         }}
                         placeholder="Paste a clarification…"
                       />
+                      {reply.length > 10000 && (
+                        <p className="validation" role="alert">
+                          Replies are limited to 10,000 characters.
+                        </p>
+                      )}
                       <button
+                        disabled={!reply.trim() || reply.length > 10000}
                         onClick={() => {
                           const proposals = propose(review, reply);
                           setChanges(proposals);
@@ -536,7 +599,7 @@ export default function Workspace() {
                       </button>
                       {changes.map((row) => (
                         <article key={row.key}>
-                          {review.rows
+                          {[...review.rows, ...review.exclusions]
                             .filter((old) => row.targets.includes(old.id))
                             .map((old) => old.quote || old.message)
                             .join(" / ")}{" "}
@@ -591,11 +654,24 @@ export default function Workspace() {
                             if (
                               !update({
                                 ...review,
-                                rows: previous.rows,
+                                rows: [
+                                  ...previous.rows,
+                                  ...review.rows.filter(
+                                    (d) =>
+                                      d.manual &&
+                                      !previous.rows.some(
+                                        (old) => old.id === d.id,
+                                      ),
+                                  ),
+                                ],
                                 exclusions: previous.exclusions,
                                 replies: previous.replies,
-                                approved: review.approved.filter((id) =>
-                                  previous.rows.some((d) => d.id === id),
+                                approved: review.approved.filter(
+                                  (id) =>
+                                    previous.rows.some((d) => d.id === id) ||
+                                    review.rows.some(
+                                      (d) => d.manual && d.id === id,
+                                    ),
                                 ),
                               })
                             )
@@ -673,7 +749,27 @@ export default function Workspace() {
                             Restore suggested text
                           </button>
                           <button
-                            disabled={!value}
+                            disabled={!value.trim()}
+                            onClick={() => {
+                              const link = document.createElement("a");
+                              link.href = URL.createObjectURL(
+                                new Blob([value], {
+                                  type: "text/plain;charset=utf-8",
+                                }),
+                              );
+                              link.download =
+                                "BriefReady-" + tabs[tab] + ".txt";
+                              link.click();
+                              setTimeout(
+                                () => URL.revokeObjectURL(link.href),
+                                1000,
+                              );
+                            }}
+                          >
+                            Save .txt
+                          </button>
+                          <button
+                            disabled={!value.trim()}
                             className="primary"
                             onClick={async () => {
                               try {

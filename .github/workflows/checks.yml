@@ -14,7 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run lint && npm run check && npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: |
           npm start -- -H 127.0.0.1 &
           curl --retry 15 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:3000/ -o /dev/null

@@ -10,6 +10,21 @@ const input = z.object({
     .max(10000)
     .refine((s) => !!s.trim()),
   replies: z.array(z.string().max(10000)).max(100),
+  exclusions: z
+    .array(
+      z.object({
+        id: z.string().max(160),
+        sourceId: z.string().regex(/^(request|reply-\d+)$/),
+        start: z.number().int().nonnegative(),
+        end: z.number().int().nonnegative(),
+        status: z.literal("Excluded"),
+        key: z.string().max(40),
+        quote: z.string().max(10000),
+        message: z.string().max(11000),
+      }),
+    )
+    .max(200)
+    .default([]),
   rows: z
     .array(
       z.object({
@@ -33,19 +48,26 @@ export async function POST(req: Request) {
       { ...data, requestId },
       { status, headers: { "Cache-Control": "no-store" } },
     );
-  if (limited(req, "reply")) return respond({ error: "Too many requests" }, 429);
+  if (limited(req, "reply"))
+    return respond({ error: "Too many requests" }, 429);
   if (Number(req.headers.get("content-length")) > 512000)
     return respond({ error: "Too large" }, 413);
   const parsed = input.safeParse(await body(req, 512000));
   if (!parsed.success) return respond({ error: "Invalid preview" }, 400);
   try {
     const { text, reply, rows, revision, replies } = parsed.data;
-    const checked = rows.map((d) => {
+    const checked = [...rows, ...parsed.data.exclusions].map((d) => {
       const source =
         d.sourceId === "request" ? text : replies[Number(d.sourceId.slice(6))];
       if (typeof source !== "string") throw Error();
       const row = decision(d, source, d.sourceId);
-      if (row.id !== d.id || row.status !== d.status || row.start !== d.start || row.end !== d.end) throw Error();
+      if (
+        row.id !== d.id ||
+        row.status !== d.status ||
+        row.start !== d.start ||
+        row.end !== d.end
+      )
+        throw Error();
       return row;
     });
     if (new Set(checked.map((d) => d.id)).size !== checked.length)
@@ -59,7 +81,15 @@ export async function POST(req: Request) {
       replies,
     });
     return respond({
-      changes: propose({ ...r, revision, rows: checked }, reply),
+      changes: propose(
+        {
+          ...r,
+          revision,
+          rows: checked.slice(0, rows.length),
+          exclusions: checked.slice(rows.length),
+        },
+        reply,
+      ),
     });
   } catch {
     return respond({ error: "Invalid decision reference" }, 400);
