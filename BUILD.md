@@ -19,3 +19,7 @@ Deployment dpl_639h9cUi1CBm1gaTir34DY64rMWN · Guest Chrome test passed. Edited 
 
 ## Next.js migration
 Branch feature/fullstack, baseline tag guest-baseline. npm run build, npm run check, npm run lint and baseline npm test passed. Local Chromium via Playwright tested form width at 320, 390, 768 and 1440 px. Only the website was approved. The checklist contained website, excluded online payments and retained unresolved questions. IndexedDB restored the selected website after refresh. Gemini production credentials still pending.
+
+## Guest workspace checkpoint
+
+Restored the d6376b0 source snapshot and preserved the earlier guest archive independently. Updated the entry screen, examples, navigation, responsive review, reply handling and local scope checks. Added a Chromium workflow. Local npm test, lint, type checking and Next production build passed. Chromium passed guest clipboard and selective reply/undo tests with horizontal overflow checks at 320, 390, 768 and 1440 CSS pixels. The last adjustment changed heading hierarchy after the browser run. The standalone local entry screen then returned zero automated axe violations. Provider calls in the regression suite were simulated. No new Vercel release, real-phone test, Firefox/WebKit run or organizer verification is claimed.
