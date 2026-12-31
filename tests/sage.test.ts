@@ -134,3 +134,19 @@ it("keeps questions outside agreed details after a task edit and a date approval
     /No approved deliverables yet\n\nAgreed details\nLaunch on 7 June\n\nTo be confirmed\nHow many/,
   );
 });
+
+it("keeps the requested work when a sentence also excludes a feature", () => {
+  const result = review("Build a website without login or online payments.");
+  expect(result.rows.filter(row => row.key === "task").map(row => row.quote)).toEqual(["website"]);
+  expect(result.exclusions[0].quote).toBe("without login or online payments");
+  expect(review("Do not build a website without login.").rows.some(row => row.key === "task")).toBe(false);
+});
+it("keeps a withdrawal independent of a content answer", () => {
+  const initial = review("Build a website. Launch on 5 May.");
+  const reply = "Launch date postponed. We supply the copy.";
+  const changes = propose(initial, reply);
+  expect(changes.map(item => item.key)).toEqual(["date", "copy"]);
+  const updated = acceptPatch(initial, changes[0], reply);
+  expect(updated.rows.find(row => row.key === "copy")?.status).toBe("Missing");
+  expect(updated.rows.find(row => row.key === "date")?.quote).toBe("Launch date postponed");
+});

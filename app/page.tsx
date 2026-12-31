@@ -772,6 +772,12 @@ export default function Workspace() {
                           </button>
                           <button
                             disabled={!value.trim()}
+                            onClick={() => window.print()}
+                          >
+                            Print / Save PDF
+                          </button>
+                          <button
+                            disabled={!value.trim()}
                             className="primary"
                             onClick={async () => {
                               try {
@@ -815,6 +821,12 @@ export default function Workspace() {
           </main>
         </div>
       </div>
+      {!editing && value.trim() && (
+        <section className="printDocument">
+          <div>BriefReady · {tab === 1 ? "Project brief" : "Client questions"}</div>
+          <pre>{value}</pre>
+        </section>
+      )}
       <div id="notice" role="status">
         {notice}
       </div>

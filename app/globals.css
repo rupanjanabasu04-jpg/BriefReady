@@ -995,3 +995,30 @@ span.mode{cursor:default}
 @media(max-width:800px){
  #start:before{background-image:radial-gradient(ellipse 55% 45% at 48% 31%,#ffe4eeeb 22%,#ffe4eeb0 62%,transparent),url("./silk.webp")}
 }
+
+.printDocument {
+  display: none;
+}
+@media print {
+  body:has(.printDocument) {
+    background: white;
+  }
+  body:has(.printDocument) :is(.shell, .aurora, #notice) {
+    display: none;
+  }
+  .printDocument {
+    display: block;
+    color: #412239;
+  }
+  .printDocument > div {
+    font: 22pt Georgia, serif;
+    border-bottom: 1pt solid #802857;
+    padding-bottom: 12pt;
+    margin-bottom: 20pt;
+  }
+  .printDocument pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 11pt/1.6 "Inter Variable", sans-serif;
+  }
+}

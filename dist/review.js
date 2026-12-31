@@ -45,7 +45,14 @@ function analyze(text) {
     const segments = sentence.split(
       /\bbut\b|\band\s+(?=(?:no|exclude|without|we|you|launch|review|publish|deploy|deliver|send|go live)\b)|,\s+(?=(?:we|you|no|do not|exclude|launch|review|include|add|build|deliver)\b)/i,
     );
-    for (const part of segments) {
+    // Keep a requested deliverable separate from an inline exclusion.
+    // Leave negated instructions and the special prices clause intact.
+    const clauses = segments.flatMap((part) => {
+      if (!/^\s*(?:please\s+)?(?:build|make|design|create|add|develop|redesign|we need|i need|we want|i want)\b/i.test(part))
+        return [part];
+      return part.split(/\s+(?=without\b|excluding\b|except for\b)/i);
+    });
+    for (const part of clauses) {
       const q = part.trim();
       if (
         /\b(already (?:have|has|own|built)|existing (?:website|site|logo)|have (?:a |an )?.* already|current website is)\b/i.test(
@@ -77,7 +84,7 @@ function analyze(text) {
 
       if (!q || /^(actually|also|please|hi|hello)$/i.test(q)) continue;
       if (
-        /\b(no|without|exclude[ds]?|excluding|never|not|don['’]t|won['’]t|isn['’]t|out of scope|skip|avoid|omit|remove)\b/i.test(
+        /\b(no|without|except for|exclude[ds]?|excluding|never|not|don['’]t|won['’]t|isn['’]t|out of scope|skip|avoid|omit|remove)\b/i.test(
           q,
         )
       ) {
@@ -160,9 +167,9 @@ function analyze(text) {
       if (page) add("Confirmed", "pages", page[0]);
       const items =
         q.match(
-          /\b(?:website|web site|site|menu page|menu|prices|online ordering|opening hours|term dates|(?:landing|pricing|home|contact|about) page|contact form|(?:\d+|one|two|three|four|five) logo concepts|logos?|svg files?|mobile app|app|dashboard|newsletter|booking system|checkout|online payments|blog|portfolio|wireframes?|brochure|poster|catalogue|flyer|search bar|login|shopping cart)\b/gi,
+          /\b(?:website|web site|site|web app|e-commerce store|online store|product page|menu page|menu|prices|online ordering|opening hours|term dates|(?:landing|pricing|home|contact|about) page|contact form|(?:\d+|one|two|three|four|five) logo concepts|logos?|svg files?|mobile app|app|dashboard|newsletter|booking system|booking form|payment gateway|payment integration|registration form|checkout|online payments|blog|portfolio|wireframes?|brochure|poster|catalogue|flyer|search bar|login|shopping cart|sign-up form|business card|pitch deck|social media posts?|video editing|promotional video|packaging design)\b/gi,
         ) || [];
-      if (items.some((i) => /site|page/i.test(i))) web = true;
+      if (items.some((i) => /site|page|online store|e-commerce store/i.test(i))) web = true;
       for (const item of items) add("Confirmed", "task", item);
       if (
         !items.length &&
@@ -270,26 +277,15 @@ function outputs(rows) {
 if (typeof module !== "undefined") module.exports = { analyze, outputs };
 
 function replyChanges(rows, text) {
+  // A withdrawal only applies to the clause naming the deadline.
+  const withdrawal = text.split(/[.!;\n]+/).map((part) => part.trim()).find(
+    (part) => /\b(launch|date|deadline|delivery)\b/i.test(part) &&
+      /\b(no longer confirmed|no longer works|not confirmed|withdrawn|retract|unconfirmed|tbd|to be decided|not set|postponed|cancelled|canceled|not final)\b/i.test(part) &&
+      !/\b(maybe|might|if)\b|\?/i.test(part),
+  );
   const settled = rows.find(
     (row) => row.key === "date" && row.status === "Confirmed",
   );
-  if (
-    settled &&
-    /\b(launch|date|deadline|delivery)\b/i.test(text) &&
-    /\b(no longer confirmed|no longer works|not confirmed|withdrawn|retract|unconfirmed|tbd|to be decided|not set|postponed|cancelled|canceled|not final)\b/i.test(
-      text,
-    ) &&
-    !/\b(maybe|might|if)\b|\?/i.test(text)
-  ) {
-    return [
-      {
-        key: "date",
-        status: "Unclear",
-        quote: text.trim(),
-        message: "Which date should we use instead?",
-      },
-    ];
-  }
   const ordering = rows.find(
     (r) => r.key === "condition" && /online ordering/i.test(r.quote),
   );
@@ -324,6 +320,14 @@ function replyChanges(rows, text) {
       ["date", "pages", "copy", "images", "done"].includes(row.key) &&
       rows.some((old) => old.key === row.key && old.status !== "Excluded"),
   );
+  if (settled && withdrawal) {
+    candidates.push({
+      key: "date",
+      status: "Unclear",
+      quote: withdrawal,
+      message: "Which date should we use instead?",
+    });
+  }
   return candidates
     .filter(
       (row) => candidates.filter((other) => other.key === row.key).length === 1,

@@ -75,3 +75,15 @@ test("undoing copy ownership preserves a separately chosen deadline", async ({
   );
   await expect(page.locator("#draft")).not.toHaveValue(/8 May|We supply/);
 });
+
+test("print includes the edited output and hides private requests", async ({ page }) => {
+  await open(page);
+  await page.locator("#request").fill("Build a website. Private reference 3256.");
+  await page.getByRole("button", { name: "Review request" }).click();
+  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.locator("#draft").fill("Approved work\nContact form");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".shell")).toBeHidden();
+  await expect(page.locator(".printDocument pre")).toHaveText("Approved work\nContact form");
+  expect(await page.locator("body").innerText()).not.toContain("3256");
+});
