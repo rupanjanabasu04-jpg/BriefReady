@@ -44,3 +44,24 @@ The following tracker tasks were implemented and tested in this release.
 Run npm test, npm run check, npm run lint and npm run build. Start the app, then run npx playwright test guest.spec.js. The local release passed legacy checks, 15 Vitest cases and four Chromium journeys. Gemini responses were simulated. The Vercel preview was dpl_8RmjvPv6Qh2r6q9V3fKztC1UmnKQ. Production build requested from that same source as dpl_mCY9o4VbTKxJG8iLTQDH1N7XrcHa. Previous production deployment dpl_3sfdXKdn3eUt8QnUBVGGEd1CgupM.
 
 Remaining checks include live provider credentials, real mobile devices, Firefox and WebKit, provider rate limiting and revision-safe server reply handling. No organizer submission is recorded.
+
+## Aurora release · 31 December 2026
+
+The presentation-only commit on GitHub is ece3c99. The application and test changes follow in dfc8635. Inter, frosted panels and an SVG aurora supersede the original palette in task 17. Reduced-motion mode disables the aurora animation and button movement. Existing copy and navigation labels remain.
+
+| Task | Verification |
+| --- | --- |
+| 09 | Cloned into a clean folder. npm ci, npm run check and npm run build succeeded. Vercel preview dpl_CZZDow7AKFPb7RVw5SNVKPtvzCQW returned HTTP 200 with the new SVG and request form. The previous production deployment dpl_mCY9o4VbTKxJG8iLTQDH1N7XrcHa is the rollback reference. |
+| 12 | Converted legacy provider and rule fixtures to tests/legacy.test.js. The baseline Vitest run passed all 17 tests before application behaviour changed. No failed automated baseline cases. The historical suite lacks general scope reversal and live model verification. |
+| 13 | tests/release.test.ts exercises deterministic server extraction for a website, contact form, budget, design review, copy ownership and sign-off. An embedded instruction to add checkout is ignored. |
+| 23 | quality.spec.js runs a clean guest session with an example, quote trace, reset and fresh poster request. It edits, approves and checks the copied result. |
+| 24 | app/patches.ts checks revision, target IDs, current reply and exact evidence before applying a proposal. tests/release.test.ts rejects stale revisions, changed source, repeat approval and an invented target. |
+| 27 | recovery.spec.js covers legacy localStorage migration, a failed write, reload, clearing saved data and an edit from a stale tab. |
+| 28 | recovery.spec.js exercises invalid JSON, simulated 429 and 503 responses, an accelerated timeout, retry, offline input and a late response after reset. Invalid lengths are covered in tests/release.test.ts. |
+| 30 | quality.spec.js checks all four views at 320, 390, 768 and 1440 CSS pixels, keyboard submission, long unbroken text, reduced motion and 200% CSS zoom. Browser screenshots are generated in test-results. |
+| 37 | README feature inventory lists modes, controls, data storage and limitations per screen. |
+| 38 | README architecture section traces the request and reply paths and explains what changed since the Round 1 proposal. |
+
+The web client processes replies locally. The optional stateless API validates supplied references without storing a server history. Neither review path automatically approves a task. No live model success, real phone run, Firefox or WebKit run is claimed for this release.
+
+Local checks passed: 22 Vitest tests, the legacy storage test, 10 Chromium journeys, lint, strict type checking and the production build. Production deployment requested from the tested preview as dpl_7uhCzfAuMoixuSaoLDoKNJQaUa3a.
