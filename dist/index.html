@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Turn client requests into editable project briefs with quoted requirements, exclusions and questions."><title>BriefReady — Project brief review</title>
+<link rel="stylesheet" href="style.css"></head>
+<body><header><a href="./" id="brand"><i></i>BriefReady</a><nav><button id="help">How it works</button><button id="reset">＋ New brief</button></nav></header>
+<main>
+<section id="start">
+<div class="intro"><small>PROJECT BRIEF REVIEW</small>
+<h1>Get clear on<br>the <em>scope.</em></h1>
+<p>Turn a client message into an editable brief, a deliverables checklist and questions to send back.</p>
+</div>
+<form id="entry"><div class="line"><label for="request">Client request</label><button type="button" id="example">Try an example ↗</button></div>
+<textarea id="request" maxlength="10000" placeholder="Paste a client email or message here…" required></textarea>
+<label class="mode"><input type="checkbox" id="ai"> Use Gemini review</label>
+<div id="privacy" hidden>Gemini receives your request. Use redacted or sample text.</div>
+<div class="line"><span id="count">0 / 10,000</span><button id="submit" class="primary">Review request　→</button></div></form>
+<aside><span class="pin"></span><div class="line"><small>EXAMPLE REVIEW</small><span> </span></div>
+<blockquote>“We need a <mark>modern</mark> website with a contact form by Friday.”</blockquote>
+<div class="annotation">What does modern mean?</div>
+<article><b class="confirmed">✓　Confirmed</b>Website with a contact form</article>
+<article><b class="unclear">?　Unclear</b>“Modern” needs a style reference.</article>
+<article><b class="missing">○　Missing</b>Who will supply the content?</article></aside>
+</section>
+<section id="work" hidden>
+<div id="resultMode" role="status"></div><button id="retry" hidden>Retry Gemini review</button><div class="line"><h2>Project review</h2><button id="edit">Edit request</button></div>
+<div class="columns"><section><div class="paper"><small>CLIENT REQUEST</small><div id="source"></div>
+<div id="history"></div></div>
+<div class="paper"><label for="reply">Client reply</label><textarea id="reply" maxlength="10000" placeholder="Paste a clarification…"></textarea><button id="preview">Preview changes →</button><div id="changes"></div><button id="undo" hidden>Undo last approval</button></div></section>
+<section><div class="tabs"><button>Review</button><button>Brief</button><button>Questions</button></div>
+<div id="findings" aria-live="polite"></div>
+<div id="output" hidden><textarea id="draft" aria-label="Editable output"></textarea><div class="line"><button id="restore">Restore suggested text</button><button id="copy" class="primary">Copy</button></div></div>
+</section></div></section>
+<footer><span>Local review runs in your browser. Gemini review is optional.</span><label><input type="checkbox" id="save"> Remember draft</label></footer>
+</main>
+<dialog><h2>How it works</h2><p>Paste one project request. Local language rules identify common deliverables, dates and vague phrases. Check each quote against the original. Unusual wording can be missed.</p><p>Edit the brief and questions before copying. Paste a reply to review individual changes. New brief clears the saved draft.</p><button class="primary" id="close">Got it</button></dialog>
+<div id="notice" role="status"></div>
+<script src="review.js"></script><script src="app.js"></script></body></html>

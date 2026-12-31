@@ -1,0 +1,15 @@
+const {test,expect}=require('@playwright/test')
+test('review and copy without login',async({page,context})=>{
+  const origin='https://briefready-sixth-sense.vercel.app'
+  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin})
+  await page.goto(origin)
+  const click=name=>page.getByRole('button',{name}).click()
+  await click(/Try an example/)
+  await click(/Review request/)
+  await click(/^Brief$/)
+  await click(/Copy brief/)
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain('☐ contact form')
+  await click(/^Questions$/)
+  await click(/Copy questions/)
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain('How many pages')
+})
