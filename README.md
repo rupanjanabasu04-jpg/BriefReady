@@ -6,7 +6,7 @@ Use Node 24. Run npm ci, npm run dev, then open http://localhost:3000. For produ
 
 Use Try an example, review the source quote, add each agreed deliverable to the checklist, then open Brief or Questions to edit and copy. Remember draft enables IndexedDB on this device. Local analysis uses language rules and can miss unusual wording. Optional Gemini mode sends the initial request through app/api/review to Google. Set GEMINI_API_KEY and GEMINI_MODEL on the server before enabling a live provider test.
 
-Run npm run lint, npm run check and npm test. The original regression suite covers local rules, the earlier provider adapter and simulated storage denial. Run npx playwright test with BASE_URL set to a running Next.js release. Install Chromium via npx playwright install chromium if necessary.
+Run npm run lint, npm run check and npm test. The original regression suite covers local rules, the earlier provider adapter and simulated storage denial. Run npx playwright test with BASE_URL set to a running Next.js release. Install browsers with `npx playwright install chromium firefox webkit`. Set BASE_URL to http://127.0.0.1:3000 before running the Playwright suite.
 
 The dist directory contains the shared local analysis functions and the archived guest UI. The old static client and API are retained for baseline comparisons. Only app, the shared styles and review module, and package/build inputs are sent to the Next.js preview.
 
@@ -14,7 +14,7 @@ The dist directory contains the shared local analysis functions and the archived
 
 Start with Website redesign, Brand identity or Café menu in the sidebar. Use Ctrl/Command + Enter to review. Click the quoted words to trace a finding. A reply remains a proposal until you approve it. For the café sample, compare “Menu only for launch.” with “Include online ordering at launch.” These are narrow English rules. Check the results against the source before sharing. Ambiguous repeated phrases can require rewording.
 
-The Next.js workspace now uses app/globals.css and locally bundled Inter. The decorative SVG in app/Aurora.tsx moves slowly unless the device requests reduced motion. The optional provider route requires server credentials. A local fallback is labelled in the UI. There is no live Gemini verification in this snapshot. General scope reversals, full accessibility testing and cross-browser checks remain open.
+The Next.js workspace now uses app/globals.css and locally bundled Inter. The light sage and blue waves in app/Aurora.tsx are stationary. The optional provider route requires server credentials. A local fallback is labelled in the UI. There is no live Gemini verification in this snapshot. The supported ordering reversal needs explicit approval. Review unusual clauses manually.
 
 ## Review workflow
 
@@ -37,7 +37,7 @@ GitHub main carries the current release. The baseline/guest branch preserves the
 ## Architecture and changes from Round 1
 
 1. The Next.js App Router renders the initial page. React handles editing in the browser. The shared English rules in `dist/review.js` and typed decision functions in `app/decisions.ts` produce findings, exclusions and outputs. Each supported quote has a source ID and offsets. Approval and completion are independent.
-2. The browser runs default review locally. Optional Gemini review sends the initial message to `POST /api/review`. The Node handler validates input with Zod, calls the configured model, checks quotes and conflicts, and returns findings. An invalid or unavailable response leaves the local flow available. A caller can explicitly pass `mode: "rules"` for deterministic server extraction without Google. The key stays on the server.
+2. The browser runs default review locally. Optional Gemini review sends the initial message to `POST /api/review`. The Node handler checks Gemini proposals against the exact local quote, key and status. Only corroborated findings receive a Gemini label. A provider error or an unsupported confirmation triggers local fallback. An invalid or unavailable response leaves the local flow available. A caller can explicitly pass `mode: "rules"` for deterministic server extraction without Google. The key stays on the server.
 3. The browser previews replies locally using `app/patches.ts`. The same logic is available to API clients at `POST /api/reply`. It checks source spans and decision IDs and returns proposals with the supplied base revision. No model call is needed. The browser rechecks the current revision, IDs and reply before applying a proposal. The server holds no authoritative project history.
 4. Dexie stores a single opted-in draft in IndexedDB. A transaction compares the last observed write stamp before overwriting an existing draft. On conflict, copy the current edits and reload.
 
@@ -48,3 +48,27 @@ GitHub main carries the current release. The baseline/guest branch preserves the
 | Gemini for extraction | Optional Gemini plus deterministic local review | Users can choose when to send a request externally. Local review remains usable after the page loads when the provider is unavailable. |
 
 To verify the guest workflow, use `npm ci`, `npm run check`, `npm run lint`, `npm test`, then `npm run build`. Run `npm start` and use a second terminal for `npx playwright test`. Provider fixtures are simulated. These checks cannot establish live model availability.
+
+
+## Review candidate
+
+Use **Propose selected text** on a unique part of the original request to create a manually labelled suggestion. Approve that suggestion separately. For competing dates in separate clauses, **Use this deadline** prompts before choosing. For an ordering change, preview “Menu only for launch.” and then “Include online ordering at launch.” Approve each separately. The reply history retains both messages. **Save .txt** downloads exactly the visible editor text. A confirmed reset removes the local copy in the active browser. Storage and clipboard failures are surfaced in the workspace.
+
+## Production targets
+
+- Next.js on Vercel uses the repository root, Node 24, npm ci, npm run build and automatic output detection. Keep the optional Gemini variables in server settings. For a provider check, use fictional input and verify a Gemini match before claiming provider availability.
+- For a Worker host run `node hosting/build.mjs` and `node hosting/check.mjs` after the production build. Publish `hosting/output/server/index.js` as an ES module with the optional environment bindings in .env.example. The adapter serves the same generated page and immutable assets. The two POST routes share the Next handlers. Rebuild if the page, assets or API change.
+- Requests are bounded per process in one-minute windows. Allow up to 30 calls per route and 8 provider attempts per client. Configure a shared limit on the hosting platform before enabling a paid provider at scale. No client content is logged by application code.
+- Deploying on another origin leaves existing drafts in the original browser origin. Export before switching. Before promotion record the previous deployment, check the public guest workflow, review, undo and export, then verify the exact deployed version. Restore the previous working version through the hosting dashboard if checks fail.
+
+## Roadmap
+
+1. Test reusable project templates and rich exports against five briefs. Keep every exclusion and checklist state intact.
+2. Offer opt-in accounts for cross-device recovery. Verify ten round trips without losing an edit.
+3. Add team review with a named reviewer, timestamp and source for every change in a two-person pilot.
+
+## Published guest app
+
+[Open BriefReady](https://briefready-sixth-sense.moderndace128.chatgpt.site) · [Review pull request #1](https://github.com/rupanjanabasu04-jpg/BriefReady/pull/1)
+
+The public deployment uses the Worker target. The existing Vercel site remains separate. Gemini is unconfigured on the new deployment. Use local review for the verified workflow. See [release evidence](VERIFICATION.md).
