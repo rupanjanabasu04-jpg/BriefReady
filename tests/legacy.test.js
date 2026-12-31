@@ -96,7 +96,7 @@ test("all original review and reply regression cases", () => {
   assert.ok(analyze("Add a logo. Add a logo.").some((r) => r.duplicate));
 });
 const assert = require("node:assert/strict");
-const review = require("../api/review");
+const review = require("../legacy/review");
 async function run(text, items) {
   const response = {
     setHeader() {},

@@ -12,6 +12,7 @@ import {
 import {
   change,
   chooseDeadline,
+  mentionsExcluded,
   questions,
   label,
   tasks,
@@ -109,9 +110,12 @@ export function Findings({
                           Changes need fresh approval. The source quote stays
                           unchanged.
                         </small>
+                        {mentionsExcluded(r, text) && (
+                          <small role="alert">This wording overlaps excluded work. Check the client’s wording.</small>
+                        )}
                         <div className="actions">
                           <button
-                            disabled={!text.trim()}
+                            disabled={!text.trim() || mentionsExcluded(r, text)}
                             onClick={() => {
                               if (update(change(r, d, "amend", text)))
                                 setEdit("");
@@ -210,10 +214,10 @@ export function OutputTools({
       line.replace(/^\d+\. /, n + 1 + ". "),
     );
     setText(ordered.join("\n"));
-    requestAnimationFrame(() => {
+    queueMicrotask(() => {
       node.focus();
       const pos = ordered.slice(0, j).reduce((sum, s) => sum + s.length + 1, 0);
-      node.setSelectionRange(pos, pos + ordered[j].length);
+      node.setSelectionRange(pos, pos);
     });
   }
   return (

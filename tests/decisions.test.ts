@@ -179,3 +179,32 @@ it("previews a conflicting line and keeps unrelated notes on acceptance", () => 
   expect(next.edits[1]).toContain("Custom wording");
   expect(tasks(next)).toEqual([]);
 });
+
+it("blocks excluded labels in edits and previously saved checklists", () => {
+  const r = review("Design a brochure. No online payments.");
+  const task = r.rows.find(d => d.key === "task")!;
+  expect(change(r, task, "amend", "Add payments")).toBe(r);
+  const approved = change(r, task, "approve");
+  expect(tasks({...approved, amendments: {[task.id]: "Online payments"}})).toEqual([]);
+});
+it("does not call Gemini in rules mode and discards unverified AI claims", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "test-only");
+  try {
+    fake.mockClear();
+    const run = (mode: string) => POST(new Request("https://example.test/api/review", {
+      method: "POST", body: JSON.stringify({mode, text: "Build a website. Exclude checkout."})
+    }));
+    expect((await run("rules")).status).toBe(200);
+    expect(fake).not.toHaveBeenCalled();
+    fake.mockResolvedValueOnce({text: JSON.stringify(["website", "checkout", "inventory"].map(quote =>
+      ({quote, key: "task", status: "Confirmed", question: ""})))});
+    const result = await (await run("gemini")).json();
+    expect(result.mode).toBe("gemini");
+    expect(result.rows.filter((d: {corroborated: boolean}) => d.corroborated)).toMatchObject([{quote:"website"}]);
+    expect(JSON.stringify(result)).not.toContain("inventory");
+    fake.mockRejectedValueOnce({status:429, message:"private"});
+    const res = await run("gemini");
+    expect(res.status).toBe(429);
+    expect(await res.text()).not.toContain("private");
+  } finally { vi.unstubAllEnvs(); }
+});

@@ -10,8 +10,8 @@ test("four screens at four sizes, keyboard, reduced motion and zoom", async ({
 }) => {
   test.setTimeout(140000);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const art = await page.locator("#start").evaluate(el => {
-    const css = getComputedStyle(el, "::before");
+  const art = await page.locator("main").evaluate(el => {
+    const css = getComputedStyle(el);
     return [css.animationName, css.backgroundImage];
   });
   expect(art[0]).toBe("none");

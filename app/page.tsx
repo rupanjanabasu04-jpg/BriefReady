@@ -162,9 +162,16 @@ export default function Workspace() {
             AbortSignal.timeout(20000),
           ]),
         });
-        if (!response.ok) throw Error();
+        if (!response.ok) {
+          setNotice(response.status === 429
+            ? "Review limit reached. Using local rules."
+            : response.status === 504
+              ? "Gemini timed out. Using local rules."
+              : "AI review unavailable. Using local rules.");
+          throw Error();
+        }
         const data = await response.json();
-        if (!Array.isArray(data.rows) || !data.rows.length)
+        if (data.mode !== "gemini" || !Array.isArray(data.rows) || !data.rows.some((r: {corroborated?: boolean}) => r.corroborated === true))
           throw Error("Invalid review");
         createReview({
           text,

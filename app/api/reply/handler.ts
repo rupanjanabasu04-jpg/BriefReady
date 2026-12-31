@@ -3,7 +3,7 @@ import { z } from "zod";
 import { propose } from "../../patches";
 import { decision, createReview } from "../../decisions";
 const input = z.object({
-  text: z.string().min(1).max(10000),
+  text: z.string().max(10000).refine((s) => !!s.trim()),
   revision: z.number().int().nonnegative(),
   reply: z
     .string()

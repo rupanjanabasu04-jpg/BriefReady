@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const review = require('./api/review')
+const review = require('./legacy/review')
 async function run(text,items) {
   const response = {
     setHeader(){},

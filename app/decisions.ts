@@ -124,6 +124,18 @@ export function evidenceFor(review: Review, d: Decision) {
     ? review.text
     : review.replies[Number(d.sourceId.slice(6))];
 }
+// Compare edited labels to explicit exclusions even after draft recovery.
+export function mentionsExcluded(r: Review, wording: string) {
+  const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const label = new Set(words(wording));
+  return r.exclusions.some((item) => {
+    const excluded = item.target ? item.message : item.quote;
+    const terms = words(excluded).filter((word) =>
+      !/^(?:a|an|the|no|not|do|don|t|include|add|exclude|excluded|without|skip|please|any|or|and|is|at|launch|out|of|scope|for|we|want|need|online)$/i.test(word)
+    );
+    return terms.some((term) => label.has(term));
+  });
+}
 export function actionable(r: Review, d: Decision) {
   return (
     d.status === "Confirmed" &&
@@ -131,6 +143,7 @@ export function actionable(r: Review, d: Decision) {
     !r.rejected.includes(d.id) &&
     !d.duplicate &&
     !!d.quote &&
+    !(r.amendments[d.id] && mentionsExcluded(r, r.amendments[d.id])) &&
     evidenceFor(r, d)?.slice(d.start, d.end) === d.quote
   );
 }
@@ -232,7 +245,7 @@ export function change(
   if (action === "approve" && !actionable(r, d)) return r;
   const amendments = { ...r.amendments };
   if (action === "amend") {
-    if (!text.trim()) return r;
+    if (!text.trim() || mentionsExcluded(r, text)) return r;
     if (text.trim() === d.quote) delete amendments[id];
     else amendments[id] = text.trim();
   }
