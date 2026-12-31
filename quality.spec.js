@@ -10,7 +10,12 @@ test("four screens at four sizes, keyboard, reduced motion and zoom", async ({
 }) => {
   test.setTimeout(140000);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(page.locator(".aurora svg")).toHaveCSS("animation-name", "none");
+  const art = await page.locator("#start").evaluate(el => {
+    const css = getComputedStyle(el, "::before");
+    return [css.animationName, css.backgroundImage];
+  });
+  expect(art[0]).toBe("none");
+  expect(art[1]).toContain("silk.");
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   async function inspect(name) {

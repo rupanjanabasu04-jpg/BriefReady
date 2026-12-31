@@ -10,7 +10,7 @@ import {
   Coffee,
   ChevronRight,
   ArrowRight,
-  Sparkles,
+  SlidersHorizontal,
   LockKeyhole,
   MessageSquareText,
   ScanText,
@@ -23,7 +23,13 @@ import {
   Plus,
 } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { propose, acceptPatch, type Patch } from "./patches";
+import {
+  propose,
+  acceptPatch,
+  undoReply,
+  type ReplyUndo,
+  type Patch,
+} from "./patches";
 import { analyze } from "../dist/review";
 import { readDraft, writeDraft, type Review } from "./drafts";
 
@@ -44,6 +50,7 @@ const samples = [
 ];
 const tabs = ["Review", "Brief", "Questions"];
 import {
+  addExcerpt,
   createReview,
   output,
   evidenceFor,
@@ -59,13 +66,26 @@ export default function Workspace() {
   const [review, setReview] = useState<Review>();
   const [editing, setEditing] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/capabilities", { signal: controller.signal, cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted) setAvailable(data?.gemini === true);
+      })
+      .catch(() => {
+        /* Local review remains available offline. */
+      });
+    return () => controller.abort();
+  }, []);
   const [ai, setAI] = useState(false);
   const [save, setSave] = useState(false);
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(0);
   const [reply, setReply] = useState("");
   const [changes, setChanges] = useState<Patch[]>([]);
-  const [previous, setPrevious] = useState<Review>();
+  const [previous, setPrevious] = useState<ReplyUndo>();
   const [selected, setSelected] = useState<Decision>();
   const origin = useRef<HTMLButtonElement | null>(null);
   const draft = useRef<HTMLTextAreaElement>(null);
@@ -156,7 +176,7 @@ export default function Workspace() {
         });
         rows = data.rows;
         if (controller.signal.aborted) return;
-        mode = "Gemini review";
+        mode = "Local review · Gemini matches marked";
       } catch {
         if (controller.signal.aborted) return;
         mode = "Gemini unavailable · Local review";
@@ -183,9 +203,9 @@ export default function Workspace() {
   }
   function update(next: Review) {
     if (!review) return false;
-    const result = reconcile(review, next, () =>
+    const result = reconcile(review, next, (field, removed, added) =>
       confirm(
-        "This change affects a manually edited output. Restore the generated version of that output? Cancel to keep your edits and leave the decision unchanged.",
+        `Your ${field} has custom wording. Keep those edits and apply only matching changes? Review your wording afterwards. Cancel leaves everything unchanged.\n\nOriginal lines affected\n${removed.join("\n")}\n\nNew lines\n${added.join("\n") || "(none)"}`,
       ),
     );
     if (result === review) return false;
@@ -281,6 +301,7 @@ export default function Workspace() {
             </button>
           ))}
           <div className="spacer" />
+          <a className="repo" href="https://github.com/rupanjanabasu04-jpg/BriefReady" target="_blank" rel="noopener noreferrer">View on GitHub <ArrowUpRight /></a>
           <div className="profile">
             <span>G</span>
             <div>
@@ -303,9 +324,9 @@ export default function Workspace() {
             >
               <PanelLeft />
             </button>
-            <span className="crumb">Workspace</span>
+            <span className="mobileBrand">BriefReady</span><span className="crumb">Workspace</span>
             <ChevronRight className="crumb" size={14} />
-            {editing ? "New brief" : "Project review"}
+            <span className="location">{editing ? "New brief" : "Project review"}</span>
             <nav>
               <Dialog.Root>
                 <Dialog.Trigger>
@@ -333,10 +354,9 @@ export default function Workspace() {
               <section id="start">
                 <div className="sheet">
                   <div className="intro">
-                    <h1>New brief</h1>
+                    <h1>New <em>brief</em></h1>
                     <p>
-                      Paste a client message to see what’s agreed, what’s
-                      missing and what to ask next.
+                      Turn a client message into a clear project brief.
                     </p>
                   </div>
                   <form
@@ -371,7 +391,7 @@ export default function Workspace() {
                         }
                       }}
                       disabled={busy}
-                      maxLength={10000}
+                      aria-invalid={text.length > 10000}
                       required
                       value={text}
                       onChange={(e) => {
@@ -380,17 +400,27 @@ export default function Workspace() {
                       }}
                       placeholder="Paste a client email or message here…"
                     />
+                    {text.length > 10000 && (
+                      <p className="validation" role="alert">
+                        Shorten your request by {text.length - 10000} character
+                        {text.length === 10001 ? "" : "s"}.
+                      </p>
+                    )}
                     <div className="line controls">
-                      <label className="mode">
-                        <input
-                          type="checkbox"
-                          disabled={busy}
-                          checked={ai}
-                          onChange={(e) => setAI(e.target.checked)}
-                        />
-                        <Sparkles />
-                        Use Gemini
-                      </label>
+                      {available ? (
+                        <label className="mode">
+                          <input
+                            type="checkbox"
+                            disabled={busy}
+                            checked={ai}
+                            onChange={(e) => setAI(e.target.checked)}
+                          />
+                          <SlidersHorizontal />
+                          Use Gemini
+                        </label>
+                      ) : (
+                        <span className="mode"><LockKeyhole /> Local review</span>
+                      )}
                       {busy && (
                         <button
                           type="button"
@@ -404,7 +434,7 @@ export default function Workspace() {
                       </span>
                       <button
                         className="primary"
-                        disabled={busy || !text.trim()}
+                        disabled={busy || !text.trim() || text.length > 10000}
                       >
                         {busy ? "Checking…" : "Review request"}
                         <ArrowRight />
@@ -497,6 +527,56 @@ export default function Workspace() {
                         )}
                       </div>
                       <small>{review.mode}</small>
+                      {!selected && (
+                        <button
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            const selection = window.getSelection();
+                            const node = document.getElementById("source");
+                            if (
+                              !selection?.rangeCount ||
+                              !node ||
+                              !node.contains(selection.anchorNode) ||
+                              !node.contains(selection.focusNode) ||
+                              selection.isCollapsed
+                            )
+                              return setNotice(
+                                "Select a unique phrase in the client request first.",
+                              );
+                            const range = selection.getRangeAt(0);
+                            const before = range.cloneRange();
+                            before.selectNodeContents(node);
+                            before.setEnd(
+                              range.startContainer,
+                              range.startOffset,
+                            );
+                            const offset = before.toString().length;
+                            const next = addExcerpt(
+                              review,
+                              offset,
+                              offset + range.toString().length,
+                            );
+                            if (next === review)
+                              return setNotice(
+                                "Select a short, unique phrase outside existing or uncertain scope.",
+                              );
+                            if (update(next)) {
+                              setTab(0);
+                              setNotice("Selection added for review.");
+                            }
+                          }}
+                        >
+                          Propose selected text
+                        </button>
+                      )}
+                      {!!review.replies.length && (
+                        <details>
+                          <summary>Reply history</summary>
+                          {review.replies.map((message, i) => (
+                            <p key={i}>{message}</p>
+                          ))}
+                        </details>
+                      )}
                       {selected && (
                         <button
                           className="back"
@@ -515,14 +595,20 @@ export default function Workspace() {
                       <textarea
                         id="reply"
                         value={reply}
-                        maxLength={10000}
+                        aria-invalid={reply.length > 10000}
                         onChange={(e) => {
                           setReply(e.target.value);
                           setChanges([]);
                         }}
                         placeholder="Paste a clarification…"
                       />
+                      {reply.length > 10000 && (
+                        <p className="validation" role="alert">
+                          Replies are limited to 10,000 characters.
+                        </p>
+                      )}
                       <button
+                        disabled={!reply.trim() || reply.length > 10000}
                         onClick={() => {
                           const proposals = propose(review, reply);
                           setChanges(proposals);
@@ -536,7 +622,7 @@ export default function Workspace() {
                       </button>
                       {changes.map((row) => (
                         <article key={row.key}>
-                          {review.rows
+                          {[...review.rows, ...review.exclusions]
                             .filter((old) => row.targets.includes(old.id))
                             .map((old) => old.quote || old.message)
                             .join(" / ")}{" "}
@@ -553,7 +639,10 @@ export default function Workspace() {
                               onClick={() => {
                                 const next = acceptPatch(review, row, reply);
                                 if (next !== review && update(next)) {
-                                  setPrevious(review);
+                                  setPrevious({
+                                    before: review,
+                                    targets: row.targets,
+                                  });
                                   setSelected(undefined);
                                   setChanges(
                                     propose(
@@ -588,18 +677,7 @@ export default function Workspace() {
                       {previous && (
                         <button
                           onClick={() => {
-                            if (
-                              !update({
-                                ...review,
-                                rows: previous.rows,
-                                exclusions: previous.exclusions,
-                                replies: previous.replies,
-                                approved: review.approved.filter((id) =>
-                                  previous.rows.some((d) => d.id === id),
-                                ),
-                              })
-                            )
-                              return;
+                            if (!update(undoReply(review, previous))) return;
                             setPrevious(undefined);
                             setSelected(undefined);
                             setChanges([]);
@@ -673,7 +751,27 @@ export default function Workspace() {
                             Restore suggested text
                           </button>
                           <button
-                            disabled={!value}
+                            disabled={!value.trim()}
+                            onClick={() => {
+                              const link = document.createElement("a");
+                              link.href = URL.createObjectURL(
+                                new Blob([value], {
+                                  type: "text/plain;charset=utf-8",
+                                }),
+                              );
+                              link.download =
+                                "BriefReady-" + tabs[tab] + ".txt";
+                              link.click();
+                              setTimeout(
+                                () => URL.revokeObjectURL(link.href),
+                                1000,
+                              );
+                            }}
+                          >
+                            Save .txt
+                          </button>
+                          <button
+                            disabled={!value.trim()}
                             className="primary"
                             onClick={async () => {
                               try {
