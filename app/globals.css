@@ -1,0 +1,66 @@
+@import "tailwindcss";
+@import "../dist/style.css";
+body {
+  font-family: Arial, sans-serif;
+}
+h1,
+h2,
+blockquote {
+  font-family: Georgia, serif;
+}
+#start aside {
+  grid-row: 1/3;
+}
+#start form {
+  grid-column: 1;
+}
+#start textarea {
+  min-height: 120px;
+}
+#findings article {
+  grid-template-columns: 120px minmax(0, 1fr);
+  padding: 18px 8px;
+}
+#findings article b {
+  grid-row: auto;
+}
+#findings article button {
+  grid-column: auto;
+}
+#findings article .approve {
+  font: 600 14px Arial;
+  color: #23654e;
+}
+#source {
+  font-size: 20px;
+}
+.panel {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 22px;
+  border-radius: 10px;
+}
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: #211d1a66;
+}
+.help {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(90vw, 480px);
+}
+p {
+  margin: 18px 0;
+}
+@media (max-width: 800px) {
+  #start aside {
+    transform: none;
+    margin: 48px 0;
+  }
+  #findings article {
+    display: block;
+  }
+}

@@ -16,3 +16,6 @@ The example must yield website and contact form, excluded online payments, two d
 Follow-up · Changed the logo deadline question to ask for delivery. node test.cjs and node --test server.test.cjs passed. Deployment dpl_ED3wfFPQjJH3aQra7qqzM53pMUgD.
 
 Deployment dpl_639h9cUi1CBm1gaTir34DY64rMWN · Guest Chrome test passed. Edited the sample with a custom note. Kept copy ownership pending, approved 1 March, checked that the date question disappeared and the note survived. Undo restored the date question. Enabled Remember draft, refreshed and verified the note. Disabled storage and refreshed to a blank form. Simulated storage denial passed node storage.test.cjs. Review tests passed node test.cjs and node --test server.test.cjs.
+
+## Next.js migration
+Branch feature/fullstack, baseline tag guest-baseline. npm run build, npm run check, npm run lint and baseline npm test passed. Local Chromium via Playwright tested form width at 320, 390, 768 and 1440 px. Only the website was approved. The checklist contained website, excluded online payments and retained unresolved questions. IndexedDB restored the selected website after refresh. Gemini production credentials still pending.

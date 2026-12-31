@@ -1,0 +1,13 @@
+export interface Finding {
+ status:'Confirmed'|'Unclear'|'Missing'|'Excluded'
+ key:string
+ quote:string
+ message:string
+ start?:number
+ end?:number
+ reply?:boolean
+}
+export function analyze(text:string):Finding[]
+export function outputs(rows:Finding[]):string[]
+export function replyChanges(rows:Finding[],text:string):Finding[]
+export function mergeDraftEdits(edits:Record<number,string>,before:Finding[],after:Finding[]):Record<number,string>
