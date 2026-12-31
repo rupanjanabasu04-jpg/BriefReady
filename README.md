@@ -14,13 +14,13 @@ The dist directory contains the shared local analysis functions and the archived
 
 Start with Website redesign, Brand identity or Café menu in the sidebar. Use Ctrl/Command + Enter to review. Click the quoted words to trace a finding. A reply remains a proposal until you approve it. For the café sample, compare “Menu only for launch.” with “Include online ordering at launch.” These are narrow English rules. Check the results against the source before sharing. Ambiguous repeated phrases can require rewording.
 
-The Next.js workspace now uses app/globals.css and locally bundled Inter. The light sage and blue waves in app/Aurora.tsx are stationary. The optional provider route requires server credentials. A local fallback is labelled in the UI. There is no live Gemini verification in this snapshot. The supported ordering reversal needs explicit approval. Review unusual clauses manually.
+The Next.js workspace now uses app/globals.css and locally bundled Inter. The glossy plum and rose artwork is bundled locally as app/silk.webp. The optional provider route requires server credentials. A local fallback is labelled in the UI. There is no live Gemini verification in this snapshot. The supported ordering reversal needs explicit approval. Review unusual clauses manually.
 
 ## Review workflow
 
 [Open BriefReady](https://briefready-sixth-sense.vercel.app). Use the Review tab to inspect the exact wording and add, edit or reject a deliverable. Editing makes a fresh approval necessary. The Brief tab tracks completion separately. In Questions, place the cursor on a line and use the arrows to reorder it. Only the first five are shown initially. Copy uses the visible editor contents.
 
-The local engine is English-language and rule based. Check inferred scope before sharing. Editing the free-text output can change its meaning independently of tracked decisions. A conflicting tracked change asks before restoring generated text. Copy manual changes before choosing to restore. Local storage is per browser. There are no accounts or cloud backup.
+The local engine is English-language and rule based. Check inferred scope before sharing. Editing the free-text output can change its meaning independently of tracked decisions. A conflicting tracked change previews the affected lines and preserves custom wording. Review any retained custom text for obsolete decisions before sharing. Local storage is per browser. There are no accounts or cloud backup.
 
 GitHub main carries the current release. The baseline/guest branch preserves the original static guest source. Earlier archive imports are snapshots because they contained no original Git objects. See BUILD.md for verification and release details.
 
@@ -58,7 +58,7 @@ Use **Propose selected text** on a unique part of the original request to create
 
 - Next.js on Vercel uses the repository root, Node 24, npm ci, npm run build and automatic output detection. Keep the optional Gemini variables in server settings. For a provider check, use fictional input and verify a Gemini match before claiming provider availability.
 - For a Worker host run `node hosting/build.mjs` and `node hosting/check.mjs` after the production build. Publish `hosting/output/server/index.js` as an ES module with the optional environment bindings in .env.example. The adapter serves the same generated page and immutable assets. The two POST routes share the Next handlers. Rebuild if the page, assets or API change.
-- Requests are bounded per process in one-minute windows. Allow up to 30 calls per route and 8 provider attempts per client. Configure a shared limit on the hosting platform before enabling a paid provider at scale. No client content is logged by application code.
+- Bind the Worker to D1 as DB and apply drizzle/0000_request_limits.sql before serving API requests. Worker counters are shared across instances. Next.js uses per-process limits in one-minute windows. Allow up to 30 calls per route and 8 provider attempts per client. Configure a shared limit on the hosting platform before enabling a paid provider at scale. No client content is logged by application code.
 - Deploying on another origin leaves existing drafts in the original browser origin. Export before switching. Before promotion record the previous deployment, check the public guest workflow, review, undo and export, then verify the exact deployed version. Restore the previous working version through the hosting dashboard if checks fail.
 
 ## Roadmap
@@ -69,6 +69,6 @@ Use **Propose selected text** on a unique part of the original request to create
 
 ## Published guest app
 
-[Open BriefReady](https://briefready-sixth-sense.moderndace128.chatgpt.site) · [Review pull request #1](https://github.com/rupanjanabasu04-jpg/BriefReady/pull/1)
+[Open BriefReady](https://briefready-sixth-sense.moderndace128.chatgpt.site) · [Release history](https://github.com/rupanjanabasu04-jpg/BriefReady/pull/1)
 
 The public deployment uses the Worker target. The existing Vercel site remains separate. Gemini is unconfigured on the new deployment. Use local review for the verified workflow. See [release evidence](VERIFICATION.md).

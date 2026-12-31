@@ -2,7 +2,6 @@
 !.env.example
 node_modules/
 .vercel/
-.openai/
 playwright-report/
 test-results/
 .next/
@@ -10,3 +9,4 @@ next-env.d.ts
 *.tsbuildinfo
 visual-results/
 hosting/output/
+dist/server/

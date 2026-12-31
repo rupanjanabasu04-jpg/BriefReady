@@ -287,7 +287,7 @@ export function applyReply(
 export function reconcile(
   before: Review,
   after: Review,
-  confirmReplace: () => boolean,
+  confirmReplace: (field: string, removed: string[], added: string[]) => boolean,
 ) {
   const edits = { ...before.edits };
   const from = generate(before),
@@ -312,11 +312,13 @@ export function reconcile(
       lines = edits[tab].split("\n");
     const removed = old.filter((line) => line && !next.includes(line));
     if (removed.some((line) => !lines.includes(line))) {
-      if (!confirmReplace()) return before;
-      delete edits[tab];
-      continue;
+      const added = next.filter(line => line && !old.includes(line));
+      if (!confirmReplace(tab === 1 ? "brief" : "question list", removed, added)) return before;
     }
-    for (const line of removed) lines.splice(lines.indexOf(line), 1);
+    for (const line of removed) {
+      const at = lines.indexOf(line);
+      if (at >= 0) lines.splice(at, 1);
+    }
     for (const [i, line] of next.entries()) {
       if (!line || old.includes(line) || lines.includes(line)) continue;
       const anchor = next.slice(i + 1).find((v) => v && lines.includes(v));

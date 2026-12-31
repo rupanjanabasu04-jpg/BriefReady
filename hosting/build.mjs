@@ -8,7 +8,7 @@ const headers = Object.fromEntries(
 );
 const assets = {};
 for (const file of readdirSync(".next/static", { recursive: true })) {
-  const type = { js: "text/javascript", css: "text/css", woff2: "font/woff2" }[
+  const type = { webp: "image/webp", js: "text/javascript", css: "text/css", woff2: "font/woff2" }[
     file.split(".").pop()
   ];
   if (!type || !file.includes(".")) continue;

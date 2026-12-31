@@ -166,3 +166,16 @@ it("checks the actual Next route with simulated invalid, conditional and valid r
     vi.unstubAllEnvs();
   }
 });
+it("previews a conflicting line and keeps unrelated notes on acceptance", () => {
+  const initial = review("Make a menu.");
+  const approved = change(initial, initial.rows[0], "approve");
+  approved.edits[1] = generate(approved)[1].replace("☐ menu", "Custom wording") + "\nMy private note";
+  const next = reconcile(approved, change(approved, approved.rows[0], "reject"), (field, removed) => {
+    expect(field).toBe("brief");
+    expect(removed).toContain("☐ menu");
+    return true;
+  });
+  expect(next.edits[1]).toContain("My private note");
+  expect(next.edits[1]).toContain("Custom wording");
+  expect(tasks(next)).toEqual([]);
+});

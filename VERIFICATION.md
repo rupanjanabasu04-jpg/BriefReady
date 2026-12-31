@@ -24,3 +24,9 @@ Initial test runs used an unavailable system browser, then a Chromium launch ove
 ## Limitations
 
 Gemini has no live credential or quota verification. Set GEMINI_API_KEY and GEMINI_MODEL in server bindings only, redeploy and verify a synthetic match. Per-process throttling is not a shared quota. No physical phone, independent review, authenticated workspace, cloud database, event submission, Vercel promotion or full penetration test was performed. Browser drafts are local to each origin. English heuristics can miss unusual phrasing. Manual entries require a unique source phrase. Only supported replies are matched. Review every output before sharing.
+
+## Plum dashboard release · 31 December 2026
+
+Based on the guest release plus the shared quota and undo fixes at 1c5b636. Node 24 production build, lint, type checking, storage regression and 32 Vitest tests passed. All 14 Chromium cases passed across the main run and a rerun of quality.spec.js after updating its retired SVG selector. The replacement checks the bundled artwork and reduced motion. Layouts checked at 320, 390, 768 and 1440 CSS pixels and 200% zoom. Automated accessibility checks covered entry, scope, brief and questions. Local Worker tests exercised the D1 migration with SQLite, counter isolation, expiry and missing storage. No live Gemini credential was used. Firefox and WebKit downloads were blocked locally. The GitHub workflow includes those engines.
+
+A manual conflict now shows the changed lines before applying. Custom wording survives a confirmed merge. Review retained free text after changing tracked decisions.

@@ -10,7 +10,7 @@ import {
   Coffee,
   ChevronRight,
   ArrowRight,
-  Sparkles,
+  SlidersHorizontal,
   LockKeyhole,
   MessageSquareText,
   ScanText,
@@ -203,9 +203,9 @@ export default function Workspace() {
   }
   function update(next: Review) {
     if (!review) return false;
-    const result = reconcile(review, next, () =>
+    const result = reconcile(review, next, (field, removed, added) =>
       confirm(
-        "This change affects a manually edited output. Restore the generated version of that output? Cancel to keep your edits and leave the decision unchanged.",
+        `Your ${field} has custom wording. Keep those edits and apply only matching changes? Review your wording afterwards. Cancel leaves everything unchanged.\n\nOriginal lines affected\n${removed.join("\n")}\n\nNew lines\n${added.join("\n") || "(none)"}`,
       ),
     );
     if (result === review) return false;
@@ -301,6 +301,7 @@ export default function Workspace() {
             </button>
           ))}
           <div className="spacer" />
+          <a className="repo" href="https://github.com/rupanjanabasu04-jpg/BriefReady" target="_blank" rel="noopener noreferrer">View on GitHub <ArrowUpRight /></a>
           <div className="profile">
             <span>G</span>
             <div>
@@ -323,9 +324,9 @@ export default function Workspace() {
             >
               <PanelLeft />
             </button>
-            <span className="crumb">Workspace</span>
+            <span className="mobileBrand">BriefReady</span><span className="crumb">Workspace</span>
             <ChevronRight className="crumb" size={14} />
-            {editing ? "New brief" : "Project review"}
+            <span className="location">{editing ? "New brief" : "Project review"}</span>
             <nav>
               <Dialog.Root>
                 <Dialog.Trigger>
@@ -353,10 +354,9 @@ export default function Workspace() {
               <section id="start">
                 <div className="sheet">
                   <div className="intro">
-                    <h1>New brief</h1>
+                    <h1>New <em>brief</em></h1>
                     <p>
-                      Paste a client message to see what’s agreed, what’s
-                      missing and what to ask next.
+                      Turn a client message into a clear project brief.
                     </p>
                   </div>
                   <form
@@ -415,11 +415,11 @@ export default function Workspace() {
                             checked={ai}
                             onChange={(e) => setAI(e.target.checked)}
                           />
-                          <Sparkles />
+                          <SlidersHorizontal />
                           Use Gemini
                         </label>
                       ) : (
-                        <span className="mode">Local review</span>
+                        <span className="mode"><LockKeyhole /> Local review</span>
                       )}
                       {busy && (
                         <button
