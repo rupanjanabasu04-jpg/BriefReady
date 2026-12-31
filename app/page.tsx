@@ -1,6 +1,5 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import Cover from "./Cover";
 import {
   PanelLeft,
   SquarePen,
@@ -13,7 +12,9 @@ import {
   ArrowRight,
   Sparkles,
   LockKeyhole,
-  BookOpen,
+  MessageSquareText,
+  ScanText,
+  Quote,
   ArrowUpRight,
   Layers,
   Check,
@@ -317,12 +318,8 @@ export default function Workspace() {
           <main>
             {editing || !review ? (
               <section id="start">
-                <Cover />
                 <div className="sheet">
                   <div className="intro">
-                    <div className="stamp">
-                      <BookOpen size={34} />
-                    </div>
                     <h1>New brief</h1>
                     <p>
                       Paste a client message to see what’s agreed, what’s
@@ -336,7 +333,10 @@ export default function Workspace() {
                     }}
                   >
                     <div className="line">
-                      <label htmlFor="request">Client request</label>
+                      <label htmlFor="request">
+                        <MessageSquareText />
+                        Client request
+                      </label>
                       <button
                         id="example"
                         type="button"
@@ -424,10 +424,12 @@ export default function Workspace() {
                         letterSpacing: 0,
                       }}
                     >
+                      <ScanText />
                       Example review
                     </h2>
                     <div className="examplegrid">
                       <blockquote>
+                        <Quote aria-hidden="true" />
                         “Build a <mark>modern</mark> website quickly. We need a
                         contact form but no online payments.”
                       </blockquote>
