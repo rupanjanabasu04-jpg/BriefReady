@@ -1,5 +1,7 @@
 # BriefReady
 
+[Open the public guest workspace](https://briefready-sixth-sense.pottedmerit256.chatgpt.site/) · [Test results](https://github.com/rupanjanabasu04-jpg/BriefReady/actions/runs/52994189140)
+
 Next.js App Router, React, TypeScript, Tailwind CSS, Radix Dialog, Dexie, Zod and Google GenAI.
 
 Use Node 24. Run npm ci, npm run dev, then open http://localhost:3000. For production use npm run build and npm start. Vercel should use Next.js framework detection and its default output directory.
@@ -69,6 +71,6 @@ Use **Propose selected text** on a unique part of the original request to create
 
 ## Published guest app
 
-[Open BriefReady](https://briefready-sixth-sense.moderndace128.chatgpt.site) · [Release history](https://github.com/rupanjanabasu04-jpg/BriefReady/pull/1)
+[Open BriefReady](https://briefready-sixth-sense.pottedmerit256.chatgpt.site) · [Release history](https://github.com/rupanjanabasu04-jpg/BriefReady/pull/1)
 
 The public deployment uses the Worker target. The existing Vercel site remains separate. Gemini is unconfigured on the new deployment. Use local review for the verified workflow. See [release evidence](VERIFICATION.md).
