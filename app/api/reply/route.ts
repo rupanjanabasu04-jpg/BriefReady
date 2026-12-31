@@ -1,3 +1,4 @@
+import { body, limited } from "../../limits";
 import { z } from "zod";
 import { propose } from "../../patches";
 import { decision, createReview } from "../../decisions";
@@ -32,17 +33,19 @@ export async function POST(req: Request) {
       { ...data, requestId },
       { status, headers: { "Cache-Control": "no-store" } },
     );
+  if (limited(req, "reply")) return respond({ error: "Too many requests" }, 429);
   if (Number(req.headers.get("content-length")) > 512000)
     return respond({ error: "Too large" }, 413);
-  const parsed = input.safeParse(await req.json().catch(() => null));
+  const parsed = input.safeParse(await body(req, 512000));
   if (!parsed.success) return respond({ error: "Invalid preview" }, 400);
   try {
     const { text, reply, rows, revision, replies } = parsed.data;
     const checked = rows.map((d) => {
       const source =
         d.sourceId === "request" ? text : replies[Number(d.sourceId.slice(6))];
+      if (typeof source !== "string") throw Error();
       const row = decision(d, source, d.sourceId);
-      if (row.id !== d.id) throw Error();
+      if (row.id !== d.id || row.status !== d.status || row.start !== d.start || row.end !== d.end) throw Error();
       return row;
     });
     if (new Set(checked.map((d) => d.id)).size !== checked.length)

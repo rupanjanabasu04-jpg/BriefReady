@@ -6,6 +6,7 @@ export interface Finding {
   start?: number;
   end?: number;
   target?: string;
+  corroborated?: boolean;
   duplicate?: boolean;
   reply?: boolean;
 }
