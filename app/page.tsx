@@ -10,6 +10,7 @@ import {
   Coffee,
   ChevronRight,
   ArrowRight,
+  ArrowLeft,
   SlidersHorizontal,
   LockKeyhole,
   MessageSquareText,
@@ -192,8 +193,7 @@ export default function Workspace() {
     setReview(
       createReview({ text, rows, mode, approved: [], replies: [], edits: {} }),
     );
-    setTab(0);
-    setEditing(false);
+    navigateTo(1);
     setChanges([]);
     setReply("");
     setSelected(undefined);
@@ -264,6 +264,49 @@ export default function Workspace() {
     selected && evidence?.slice(selected.start, selected.end) === selected.quote
       ? selected.start
       : -1;
+  const step = editing || !review ? 0 : tab + 1;
+  const canResume = review?.text === text;
+  function navigateTo(index: number) {
+    setEditing(index === 0);
+    if (index) setTab(index - 1);
+    setToggle(false);
+    requestAnimationFrame(() => {
+      const current = document.querySelector<HTMLElement>('.steps [aria-current="step"]');
+      current?.focus({ preventScroll: true });
+      current?.closest(".journey")?.scrollIntoView({ block: "start" });
+    });
+  }
+  const progress = (
+    <div className="journey">
+      <div className="steps" role="group" aria-label="Brief progress">
+        {["Request", ...tabs].map((name, index) => (
+          <button
+            type="button"
+            key={name}
+            aria-current={step === index ? "step" : undefined}
+            className={index < step ? "past" : ""}
+            disabled={busy || (index > 0 && !canResume)}
+            onClick={() => navigateTo(index)}
+          >
+            <span aria-hidden="true">{index + 1}</span>
+            {name}
+          </button>
+        ))}
+      </div>
+      {step > 0 && (
+        <div className="stepActions">
+          <button onClick={() => navigateTo(step - 1)}>
+            <ArrowLeft /> Back
+          </button>
+          {step < tabs.length && (
+            <button className="primary" onClick={() => navigateTo(step + 1)}>
+              Next <ArrowRight />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
   const value = review && tab ? output(review, tab) : "";
   return (
     <>
@@ -300,12 +343,10 @@ export default function Workspace() {
           {tabs.map((t, i) => (
             <button
               key={t}
-              disabled={!review || busy}
+              disabled={!review || busy || !canResume}
               className={!editing && tab === i ? "chosen" : ""}
               onClick={() => {
-                setEditing(false);
-                setTab(i);
-                setToggle(false);
+                navigateTo(i + 1);
               }}
             >
               {i === 0 ? <Layers /> : i === 1 ? <FileText /> : <CircleHelp />}
@@ -385,11 +426,13 @@ export default function Workspace() {
                       Turn a client message into a clear project brief.
                     </p>
                   </div>
+                  {progress}
                   <form
                     autoComplete="off"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      void submit();
+                      if (canResume) navigateTo(1);
+                      else void submit();
                     }}
                   >
                     <div className="line">
@@ -415,7 +458,8 @@ export default function Workspace() {
                       onKeyDown={(e) => {
                         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                           e.preventDefault();
-                          void submit();
+                          if (canResume) navigateTo(1);
+                          else void submit();
                         }
                       }}
                       disabled={busy}
@@ -464,10 +508,17 @@ export default function Workspace() {
                         className="primary"
                         disabled={busy || !text.trim() || text.length > 10000}
                       >
-                        {busy ? "Checking…" : "Review request"}
+                        {busy ? "Checking…" : canResume ? "Next" : (
+                          <><span aria-hidden="true">Next · </span>Review request</>
+                        )}
                         <ArrowRight />
                       </button>
                     </div>
+                    {canResume && (
+                      <button type="button" disabled={busy} onClick={() => void submit()}>
+                        Review request again
+                      </button>
+                    )}
                     {review && (
                       <button
                         type="button"
@@ -718,18 +769,7 @@ export default function Workspace() {
                     </div>
                   </section>
                   <section>
-                    <div className="tabs">
-                      {tabs.map((name, i) => (
-                        <button
-                          key={name}
-                          className={tab === i ? "active" : ""}
-                          aria-pressed={tab === i}
-                          onClick={() => setTab(i)}
-                        >
-                          {name}
-                        </button>
-                      ))}
-                    </div>
+                    {progress}
                     {tab === 0 ? (
                       <Findings
                         review={review}

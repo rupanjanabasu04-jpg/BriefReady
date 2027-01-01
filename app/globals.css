@@ -1217,3 +1217,63 @@ footer:has(.saveControl) {
   font-weight: 600;
 }
 .saveState svg { width: 14px; }
+
+.journey {
+  margin: 0 auto 16px;
+  padding: 10px;
+  scroll-margin-top: 12px;
+  border-radius: 20px;
+  background: linear-gradient(115deg, #fffffff5, #fff6fbe8);
+  backdrop-filter: blur(18px);
+  border: 1px solid white;
+  box-shadow: 0 6px 24px #54133814;
+}
+.sheet .journey { margin-top: 24px; max-width: 600px; }
+.sheet .journey + form { margin-top: 16px; }
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.steps button {
+  position: relative;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 0;
+  font-size: clamp(11px, 3.3vw, 14px);
+  justify-content: center;
+  color: #60314e;
+}
+.steps button:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  height: 2px;
+  top: 18px;
+  width: calc(100% - 36px);
+  right: calc(50% + 18px);
+  background: #dec9d5;
+}
+.steps button span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #f2e7ee;
+  color: #69455a;
+  font-weight: 650;
+}
+.steps button[aria-current] { font-weight: 750; color: #751545; }
+.steps button.past span { background: #efd3e2; color: #751545; }
+.steps button:is(.past, [aria-current])::before,
+.steps button[aria-current] span { background: #801e51; color: white; }
+.steps button[aria-current] span { box-shadow: 0 0 0 4px #8325521a; }
+.stepActions { display: flex; justify-content: space-between; margin-top: 6px; }
+.stepActions button { min-height: 42px; padding-inline: 18px; }
+.stepActions button:first-child { border: 1px solid #cfb6c6; color: #611c43; }
+@media (max-width: 1050px) {
+  #work .columns > section:has(.journey) { grid-row: 1; }
+}
+@media (max-width: 380px) {
+  .journey { padding-inline: 4px; }
+  .stepActions { padding-inline: 6px; }
+}
