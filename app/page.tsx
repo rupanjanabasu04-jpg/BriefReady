@@ -473,7 +473,6 @@ export default function Workspace() {
             </button>
           ))}
           <div className="spacer" />
-          <a className="repo" href="https://github.com/rupanjanabasu04-jpg/BriefReady" target="_blank" rel="noopener noreferrer">View on GitHub <ArrowUpRight /></a>
           <div className="profile">
             <span>G</span>
             <div>
