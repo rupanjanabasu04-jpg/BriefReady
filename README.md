@@ -1,8 +1,8 @@
 # BriefReady · Hackathon Round 2
 
-[Existing live guest app](https://briefready-sixth-sense.pottedmerit256.chatgpt.site/) · [Round 2 branch](https://github.com/rupanjanabasu04-jpg/BriefReady/tree/design/glass-dashboard) · [Verification and failures](VERIFICATION.md)
+[Official BriefReady site](https://briefready-sixth-sense.vercel.app/) · [Round 2 branch](https://github.com/rupanjanabasu04-jpg/BriefReady/tree/fix/round2-stability) · [Verification and failures](VERIFICATION.md)
 
-The live link points to the earlier release. This branch is for review. No merge or deployment has been requested for this revision.
+The official site runs on Vercel. Gemini is opt-in and uses the same-origin Next.js API. Keep GEMINI_API_KEY in the server environment only. The standalone HTML preview is for local review only.
 
 BriefReady helps freelancers turn client messages into an agreed checklist and questions they can send back. No account is required.
 
@@ -15,6 +15,41 @@ BriefReady helps freelancers turn client messages into an agreed checklist and q
 Confirmed means the request states it clearly. Unclear means a decision is needed. Missing means a detail was left out. Excluded records work the client ruled out. A task enters the brief after approval. Marking a task complete is a separate action.
 
 Use Ctrl or Command + Enter to review. Click a quote to highlight its source. For a missed task, select a unique phrase in the original and choose **Add a missed point**. Check any manual edits before sharing. **Start over** asks before clearing an active workspace and leaves named briefs in place.
+
+## Review a change with a client
+
+Paste “Build a five-page website with a contact form. No login. Budget is flexible. Launch on 3 May. Launch on 8 May.” Check the quotes and choose **Add all confirmed**. Open **Brief readiness** and **Risk alerts** to see what is still open.
+
+Preview “Also add online payments, customer accounts and order tracking.” Three features appear separately. Approve payments, keep accounts pending and reject tracking. Only payments enters the checklist. Use **Undo last approval** to restore the earlier scope. Preview “Launch on 8 May.” to see how a confirmed date closes the question and changes readiness.
+
+### How completeness works
+
+`app/insights.ts` recomputes checks from active decisions whenever the review changes. Each applicable check has equal weight. The percentage is `round(100 × passed / applicable)`. It measures how complete the tracked information is. Price, feasibility and client sign-off still require human judgement.
+
+- **Approved work** requires at least one approved task.
+- **Scope** requires approved work, no unresolved scope, style, page count or conditional instructions, and a decision on every task. Rejected tasks drop out.
+- **Deadline** and **sign-off criteria** each earn a point when all their rows are confirmed.
+- Text, assets, other responsibilities, budget, revisions and milestones each add one check only when the engine identifies that field. For example a website prompts for page count and text supply. A logo alone incurs neither question. Conflicts prevent the relevant check from passing.
+
+A logo with approved scope, unresolved dates and no sign-off earns 2/4 or 50%. Clarifying the date gives 3/4 or 75%. The bands are 0–39 Needs clarification, 40–69 Partially complete, 70–89 Nearly ready and 90–100 Ready for final review.
+
+### Scope, risk and evidence
+
+`app/patches.ts` compares a reply with the approved checklist and tracked facts, including exclusions. It normalises selected aliases, simple plurals and quantities for comparison only. Explicit additions, increased quantities, reintroduced exclusions, ownership changes and changed deadlines get a warning. A missing field answered for the first time is an ordinary clarification. New requests can be proposed before approval of the first task, but there is no agreed checklist to compare them with yet.
+
+`app/Comparison.tsx` shows exact evidence, added, modified and removed items, and collapses unchanged approved tasks. Approval checks the revision, source and target IDs again. Pending and rejected proposals retain their source locally and can be reviewed again. Only approved changes enter generated text. Undo restores the last reply decision in the current session. Custom edits may require manual reconciliation.
+
+`app/ReviewSummary.tsx` collapses alerts and hides the panel when empty. Red identifies conflicts such as competing dates for one stage or contradictory instructions. Amber covers open conditions, vague prices, revision terms, unclear ownership and short turnaround phrases. For missing web copy the website task is the evidence for asking. Green records answered questions. Repeated alerts with the same severity and question share evidence. The app makes no cost or delivery estimate.
+
+### Help without leaving the workspace
+
+Hover for 400 ms or Tab to a control. Move onto the tooltip to read it and press Escape to dismiss. Touch users can open **How it works → Help for this screen**. The shared text and positioning live in `app/Tooltip.tsx`. Help includes disabled states, navigation, examples, request and provider controls, local saving, quote links, status labels, checklist decisions, date choices, risk and score summaries, reply comparisons, pending decisions, Undo, document editing, copy, printing, file export and sharing.
+
+### Boundaries
+
+The English rules use a finite vocabulary. Indirect requests, combined exclusions, unusual quantities, relative dates and synonyms can be missed. Split complex replies into separate statements. The detector compares with the currently approved checklist, so verify each proposal and the exported wording. A repeated or ambiguous quote may require clarification. Saving a workspace can also store pending or rejected messages. Delete saved copies on shared devices.
+
+See [verification](VERIFICATION.md), [issue inventory](BUG_REPORT.md) and [changes](CHANGELOG.md) for measured results and test boundaries.
 
 ## Run locally
 
@@ -31,7 +66,7 @@ Use Node 24 and the committed lockfile. From the repository root run `npm ci`, t
 | --- | --- |
 | GET `/api/capabilities` | Returns whether a Gemini key is configured. Does not verify quota or model access. |
 | POST `/api/review` | Accepts text and mode (rules or gemini, default gemini). Returns evidence rows, mode and request ID. The normal local UI runs directly in the browser. |
-| POST `/api/reply` | Accepts request text, rows, optional exclusions, prior replies, revision and reply. Returns proposed changes after validating references. The UI previews replies locally. |
+| POST `/api/reply` | Accepts request text, rows, optional exclusions and approved task IDs, prior replies, revision and reply. Returns proposed changes after validating references. The UI previews replies locally. |
 
 The Next.js server limits requests per process. The optional Worker adapter in `hosting/` uses D1 for shared rate counters via `drizzle/0000_request_limits.sql`. See [build notes](BUILD.md) for earlier release context.
 
@@ -41,7 +76,11 @@ Local review works after the page loads, including offline. Loading the app and 
 
 Storage is optional, local to the browser and origin, and can be cleared or denied. Wait for **Saved** or export a copy before leaving. Unsaved edits and the temporary restore option can disappear on reload. There is no cloud backup. On shared devices, remove saved work when done.
 
-Requests and replies are limited to 10,000 characters each. English recognition is heuristic. Short ambiguous phrases, mixed languages, repeated quotes and multi-part requests can yield missed or incorrect findings. A matching quote cannot establish client intent. Supported reply updates include dates, page counts, ownership, sign-off and specific menu-ordering reversals. Edited free text can diverge from tracked decisions. The question editor starts with up to five questions. Check expanded questions and exports before sending.
+Requests and replies are limited to 10,000 characters each. English recognition is heuristic. Short ambiguous phrases, mixed languages, repeated quotes and multi-part requests can yield missed or incorrect findings. A matching quote cannot establish client intent. Supported reply updates include dates, page counts, ownership, sign-off, budgets, revisions and recognised scope changes. Edited free text can diverge from tracked decisions. The question editor starts with up to five questions. Check expanded questions and exports before sending.
+
+## Measured results
+
+On the 50 exact task fixtures, main matched 40 and this branch matched 50. Storage, 201 unit tests, 40 Chromium browser checks across two runs, TypeScript, lint, the production build and local Worker checks passed. See [verification](VERIFICATION.md) for additional checks and test limitations.
 
 ## Changes from Round 1
 

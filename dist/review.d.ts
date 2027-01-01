@@ -7,6 +7,7 @@ export interface Finding {
   end?: number;
   target?: string;
   suggested?: boolean;
+  resolved?: string;
   corroborated?: boolean;
   duplicate?: boolean;
   reply?: boolean;
@@ -23,3 +24,5 @@ export function mergeDraftEdits(
 export function dateValues(text: string): string[];
 
 export function requestError(text: string, rows: Finding[]): string;
+export function namedTasks(text: string): string[];
+export function scopeIncludes(exclusion: string, task: string): boolean;

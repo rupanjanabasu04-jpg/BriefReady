@@ -3,7 +3,11 @@ import { z } from "zod";
 import { propose } from "../../patches";
 import { decision, createReview } from "../../decisions";
 const input = z.object({
-  text: z.string().max(10000).refine((s) => !!s.trim()),
+  text: z
+    .string()
+    .max(10000)
+    .refine((s) => !!s.trim()),
+  approved: z.array(z.string().max(160)).max(200).default([]),
   revision: z.number().int().nonnegative(),
   reply: z
     .string()
@@ -77,6 +81,20 @@ export async function replyRequest(
     });
     if (new Set(checked.map((d) => d.id)).size !== checked.length)
       throw Error();
+    const approved = parsed.data.approved;
+    if (
+      approved.some(
+        (id) =>
+          !checked.some(
+            (d) =>
+              d.id === id &&
+              d.key === "task" &&
+              d.status === "Confirmed" &&
+              !d.duplicate,
+          ),
+      )
+    )
+      throw Error();
     const r = createReview({
       text,
       rows: [],
@@ -89,6 +107,7 @@ export async function replyRequest(
       changes: propose(
         {
           ...r,
+          approved,
           revision,
           rows: checked.slice(0, rows.length),
           exclusions: checked.slice(rows.length),

@@ -164,3 +164,20 @@ test("28 reset cancels pending review, offline local mode needs no request", asy
   expect(requests).toBe(1);
   await expect(page.locator("#findings")).not.toContainText("logo");
 });
+
+test("Gemini recovers after a failed capability check without sending the draft", async ({page,context}) => {
+  let checks = 0, calls = 0;
+  await page.route("**/api/capabilities", route => ++checks === 1
+    ? route.abort() : route.fulfill({json:{gemini:true}}));
+  await page.route("**/api/review", route => { calls++; return route.abort(); });
+  await page.goto(process.env.BASE_URL || "http://127.0.0.1:3000");
+  await expect.poll(() => checks).toBeGreaterThan(0);
+  await page.locator("#request").fill("Design a logo.");
+  await context.setOffline(true);
+  await expect(page.locator("form")).toContainText("offline");
+  await context.setOffline(false);
+  await expect(page.getByLabel("Use Gemini")).toBeVisible();
+  await expect(page.getByLabel("Use Gemini")).not.toBeChecked();
+  await expect(page.locator("#request")).toHaveValue("Design a logo.");
+  expect(calls).toBe(0);
+});

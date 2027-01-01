@@ -3,6 +3,7 @@ import type { Finding } from "../dist/review";
 
 const categories: Record<string, string> = {
   task: "Deliverable",
+  budget: "Constraint", revisions: "Revision limit",
   date: "Deadline",
   pages: "Scope",
   copy: "Content owner",
@@ -36,6 +37,7 @@ export type Review = {
   replies: string[];
   approved: string[];
   bulkAdded?: string[];
+  deferred?: { source: string; key: string; quote: string; state: "pending" | "rejected" }[];
   rejected: string[];
   completed: string[];
   amendments: Record<string, string>;
@@ -67,7 +69,7 @@ export function decision(
     throw Error("Invalid source evidence");
   const duplicate =
     !!quote && source.indexOf(quote) !== source.lastIndexOf(quote);
-  const ambiguous = duplicate && status !== "Excluded";
+  const ambiguous = duplicate && status !== "Excluded" && !(status==="Unclear" && row.message.startsWith("Conflicting"));
   return {
     ...row,
     status: ambiguous ? "Unclear" : status,
@@ -314,7 +316,7 @@ export function applyReply(
         ? old.quote === proposal.target
         : old.key === proposal.key;
   if (
-    ![...r.rows, ...r.exclusions].some(matches) ||
+    (targets?.length !== 0 && ![...r.rows, ...r.exclusions].some(matches)) ||
     r.rows.some(
       (old) =>
         matches(old) && old.quote === row.quote && old.status === row.status,
@@ -454,7 +456,7 @@ export function chooseDeadline(r: Review, chosen: Decision): Review {
   const offset = chosen.start + chosen.quote.indexOf(date);
   const narrow = group === "deadline" && source.indexOf(date) === source.lastIndexOf(date);
   const settled = decision(
-    { ...chosen, status: "Confirmed", message: narrow ? date : chosen.quote,
+    { ...chosen, resolved: dateQuestion(conflicts), status: "Confirmed", message: narrow ? date : chosen.quote,
       ...(narrow ? {quote: date, start: offset, end: offset + date.length} : {}) },
     evidenceFor(r, chosen),
     chosen.sourceId,

@@ -21,7 +21,7 @@ function requestError(text, rows) {
   if (letters.filter(c => !/\p{Script=Latin}/u.test(c)).length > letters.length / 3 ||
       /\b(necesito|quiero|necesitamos|besoin de|je voudrais|preciso de|ich brauche|vorrei|mujhe|chahiye)\b/i.test(text))
     return "Review supports English only. Please paste an English version. " + example;
-  if (rows.some(r => r.key === "task") || hasRequestIntent(text) ||
+  if (rows.some(r => r.key === "task") || (hasRequestIntent(text) && rows.some(r=>r.key==="other")) ||
       rows.some(r => r.key === "condition" && /\b(add|include|site|website|logo|app|poster|video|presentation|posts?|writing|ordering)\b/i.test(r.quote))) return "";
   return "This doesn’t look like a project request. " + example;
 }
@@ -38,13 +38,20 @@ const groups = [
   /(?:portfolio|business|personal) (?:web ?site|site)|(?:ios|android|desktop|mobile|web) apps?/,
   /web ?sites?|sites?|apps?|e-commerce store|online store|product page|menu page|menu|prices|online ordering|opening hours|term dates/,
   /(?:landing|pricing|home|contact|about) page|contact form|svg files?|dashboard|newsletter|booking system|booking form/,
-  /payment gateway|payment integration|registration form|checkout|online payments|blog|portfolio|wireframes?|brochure|catalogue|flyer/,
+  /payment gateway|payment integration|registration form|checkout|online payments?|payments?|blog|portfolio|wireframes?|brochure|catalogue|flyer/,
+  /customer accounts?|user accounts?|order tracking|live chat|push notifications?|product filters?|wishlist|dark mode|contact us page|analytics dashboard|logo animation|brand guide|infographics?|thumbnails?|social media graphics?|graphics?|invitations?|illustrations?|postcards?|podcasts?|webinars?|case studies|white papers?|resumes?|subtitles?/,
   /search bar|login|shopping cart|sign-up form|business card|packaging design/,
 ];
 const alternatives = patterns => patterns.map(p => p.source).join("|");
 const deliverables = new RegExp(
   "\\b(?:" + amount.source + "(?:" + alternatives(assets) + ")|" + alternatives(groups) + ")\\b", "gi"
 );
+function namedTasks(text) { return text.match(deliverables) || []; }
+function scopeIncludes(exclusion,task) {
+  const normalize=s=>s.toLowerCase().replace(/\b(?:online )?payments?\b/g,"payment");
+  const words=s=> " "+normalize(s).replace(/[^a-z0-9]+/g," ").trim()+" ";
+  return words(exclusion).includes(words(task));
+}
 function analyze(text) {
   const rows = [];
   const add = (status, key, quote, message = quote) => {
@@ -57,7 +64,7 @@ function analyze(text) {
   };
   let web = false;
   const dates = [];
-  const sentences = text.split(/[.!;\n]+|(?<=\?)\s+/);
+  const sentences = text.split(/\.(?!\d)|[!;\n]+|(?<=\?)\s+|(?:,\s+|\s+and\s+)(?=(?:maybe|perhaps|not sure|possibly|optional)\b)/i);
   for (const sentence of sentences) {
     if (/\b(ignore|override|disregard|mark .*confirmed)\b/i.test(sentence))
       continue;
@@ -66,7 +73,14 @@ function analyze(text) {
       /\b(if|unless|provided that|subject to|when approved|depending on|pending approval|possibly|may want|optional|might|maybe|perhaps|only after|consider|later|could we|not sure|undecided|thinking of|could add)\b/i.test(
         sentence,
       );
-    const politeRequest = /^\s*(?:can|could|would) you (?:please )?(?:make|design|build|create|edit|write|draft|prepare|develop|produce)\b/i.test(sentence);
+    const politeRequest = /^\s*(?:can|could|would) you (?:please )?(?:add|include|make|design|build|create|edit|write|draft|prepare|develop|produce)\b/i.test(sentence);
+    const unsureOwner = /\b(?:not sure|unsure|undecided|uncertain|who (?:will|can)|tbd)\b/i.test(sentence);
+    if (unsureOwner && /\b(images?|photos?|assets?|copy|text|content)\b/i.test(sentence)) {
+      const q = sentence.trim();
+      if (/\b(images?|photos?|assets?)\b/i.test(q)) add("Unclear","images",q,prompts.images);
+      if (/\b(copy|text|content)\b/i.test(q)) add("Unclear","copy",q,prompts.copy);
+      continue;
+    }
     if (guarded || (sentence.trim().endsWith("?") && !politeRequest)) {
       const q = sentence.trim();
       add(
@@ -93,6 +107,22 @@ function analyze(text) {
     });
     for (const part of clauses) {
       const q = part.trim();
+      // Keep amounts and revision terms independent of deliverables in the same clause.
+      const price = q.match(/(?:[$₹€£]|(?:INR|USD|EUR|GBP|Rs)\s*)\s*\d[\d,]*(?:\.\d+)?(?:[kK]| lakh)?|\d[\d,]*\s*(?:rupees|INR|USD|EUR|GBP)\b/gi);
+      if (price || /\bbudget\b/i.test(q)) {
+        const uncertain = !price || price.length>1 || /\b(flexible|around|about|approx(?:imately)?|negotiable|roughly|maybe|tbd|tentative)\b/i.test(sentence);
+        const evidence = uncertain && /flexible|negotiable/i.test(sentence) ? sentence.trim() : !uncertain && (q.match(deliverables) || dateValues(q).length || /pages?|revisions?/i.test(q)) ? price[0] : q;
+        add(uncertain ? "Unclear" : "Confirmed", "budget", evidence,
+          uncertain ? "What budget and currency should we agree on?" : evidence);
+
+        if (!q.match(deliverables) && !dateValues(q).length && !/pages?|revisions?/i.test(q)) continue;
+      }
+      if (/\brevisions?\b/i.test(q)) {
+        const known = /\b(?:no|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:rounds? of )?revisions?\b/i.exec(q);
+        const evidence = known ? known[0] : q;
+        add(known ? "Confirmed" : "Unclear","revisions",evidence,known ? evidence : "How many revision rounds are included?");
+        if (!q.match(deliverables) && !dateValues(q).length) continue;
+      }
       if (/^(?:(?:hello|hi|hey|dear)(?: [a-z]+){0,3}|thanks(?: a lot)?|thank you|regards|best regards)[,]?$/i.test(q) &&
           !hasRequestIntent(q) && !/\b(logo|website|site|app|poster|slides|presentation|video|posts?)\b/i.test(q)) continue;
       if (
@@ -125,7 +155,7 @@ function analyze(text) {
 
       if (!q || /^(actually|also|please|hi|hey|hello)( there| team| everyone)?[,]?$/i.test(q)) continue;
       if (
-        /\b(no|without|except for|exclude[ds]?|excluding|never|not|don['’]t|won['’]t|isn['’]t|out of scope|skip|avoid|omit|remove)\b/i.test(
+        /\b(no|without|except for|exclude[ds]?|excluding|never|not|don['’]t|won['’]t|isn['’]t|out of scope|skip|avoid|omit|drop|remove)\b/i.test(
           q,
         )
       ) {
@@ -165,7 +195,7 @@ function analyze(text) {
                     : "date",
           });
       } else if (
-        /\b(friday|monday|tuesday|wednesday|thursday|saturday|sunday|tomorrow|next week)\b/i.test(
+        /\b(friday|monday|tuesday|wednesday|thursday|saturday|sunday|today|tonight|tomorrow|next week|(?:within|in) (?:one|two|three|a|\d+) (?:hours?|days?))\b/i.test(
           q,
         )
       )
@@ -197,14 +227,14 @@ function analyze(text) {
         add("Confirmed", "done", q);
         continue;
       }
-      if (/\b(must use|budget|under \$|only use|maximum)\b/i.test(q)) {
+      if (/\b(must use|only use|maximum)\b/i.test(q)) {
         add("Confirmed", "constraint", q);
         continue;
       }
       // Keep the action and its object together for editing and writing jobs.
       if (/^(?:please )?(?:edit|trim|cut|caption|subtitle|write|draft|proofread|rewrite|compose|polish|translate)\b.+\b(?:videos?|footage|clips?|reels?|shorts?|blogs?|posts?|articles?|essays?|reports?|stories|story|scripts?|captions?|emails?|newsletters?|descriptions?|proposals?|resumes?|speeches|press releases?|letters?)\b/i.test(q)
           && !/\band (?:create|design|build|make|write|edit)\b/i.test(q)) {
-        add("Confirmed", "task", q);
+        add("Confirmed", "task", q.split(/\s+(?:by\b|before\b|within\b|for (?=[$₹£€]))\s*/i)[0]);
         continue;
       }
       const page = q.match(
@@ -236,23 +266,39 @@ function analyze(text) {
     const conflict = dates.some(
       (other) => other.stage === d.stage && other.value !== d.value,
     );
+    // Writing and editing phrases can be tasks even without a noun in deliverables.
+    const hasSeparateTask = rows.some(row =>
+      row.key === "task" && d.q.startsWith(row.quote) &&
+      /^\s+(?:by|before|within)\b/i.test(d.q.slice(row.quote.length)),
+    );
+    const dateOnly = (conflict && dateValues(d.q).length > 1) ||
+      (d.key === "date" && (hasSeparateTask || d.q.match(deliverables) ||
+        /budget|[$₹£€]|pages?|revisions?/i.test(d.q)));
+    const evidence = dateOnly ? d.value : d.q;
     add(
       conflict ? "Unclear" : "Confirmed",
       d.key,
-      conflict && dateValues(d.q).length > 1 ? d.value : d.q,
-      conflict ? "Conflicting dates. Which one applies?" : d.q,
+      evidence,
+      conflict ? "Conflicting dates. Which one applies?" : evidence,
     );
+  }
+  for (const key of ["pages","budget","revisions"]) {
+    const entries = rows.filter(r => r.key === key);
+    if (entries.length > 1) for (const row of entries) {
+      row.status = "Unclear";
+      row.message = "Conflicting " + (key === "pages" ? "page counts" : key) + ". Which should we use?";
+    }
   }
   for (const row of rows.filter((r) => r.key === "task")) {
     if (
       rows.some(
         (other) =>
           other.status === "Excluded" &&
-          other.quote.toLowerCase().includes(row.quote.toLowerCase()),
+          scopeIncludes(other.quote,row.quote),
       )
     ) {
       row.status = "Unclear";
-      row.message = "Conflicting scope. Should this be included?";
+      row.message = "Conflicting scope. Should we include “" + row.quote + "” or keep it out?";
     }
   }
   const builderCopy = rows.some(
@@ -283,7 +329,7 @@ function analyze(text) {
       row.start = text.indexOf(row.quote);
       if (row.start !== text.lastIndexOf(row.quote)) {
         row.duplicate = true;
-        if (row.status !== "Excluded") {
+        if (row.status !== "Excluded" && !row.message.startsWith("Conflicting")) {
           row.status = "Unclear";
           row.message = "Which mention of “" + row.quote + "” should we use?";
         }
@@ -373,8 +419,8 @@ function replyChanges(rows, text) {
   const candidates = analyze(text).filter(
     (row) =>
       row.status === "Confirmed" &&
-      ["date", "pages", "copy", "images", "done"].includes(row.key) &&
-      rows.some((old) => old.key === row.key && old.status !== "Excluded"),
+      ["date", "pages", "copy", "images", "done", "budget", "revisions"].includes(row.key) &&
+      (["budget","revisions","images","copy"].includes(row.key) || rows.some((old) => old.key === row.key && old.status !== "Excluded")),
   );
   if (settled && withdrawal) {
     candidates.push({
@@ -416,4 +462,4 @@ function mergeDraftEdits(edits, before, after) {
   return result;
 }
 if (typeof module !== "undefined")
-  Object.assign(module.exports, { replyChanges, mergeDraftEdits, dateValues, requestError });
+  Object.assign(module.exports, { replyChanges, mergeDraftEdits, dateValues, requestError, namedTasks, scopeIncludes });

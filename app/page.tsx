@@ -25,10 +25,9 @@ import {
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   propose,
-  acceptPatch,
+  acceptPatch, deferPatch,
   undoReply,
   type ReplyUndo,
-  type Patch,
 } from "./patches";
 import { analyze, requestError } from "../dist/review";
 import { BriefAutosave, DraftStatus } from "./Autosave";
@@ -71,7 +70,13 @@ import {
   reconcile,
   type Decision,
 } from "./decisions";
+import {Tooltip,ControlGuide} from "./Tooltip";
+import { ReviewSummary } from "./ReviewSummary";
+import {Comparison} from "./Comparison";
 import { Findings, OutputTools } from "./ReviewTools";
+function visiblePatches(r:Review,reply:string){
+ return propose(r,reply).filter(p=>!r.deferred?.some(d=>d.source===reply && d.key===p.key && d.quote===p.quote));
+}
 export default function Workspace() {
   const [toggle, setToggle] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -94,24 +99,45 @@ export default function Workspace() {
     };
   }, []);
   const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/capabilities", { signal: controller.signal, cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!controller.signal.aborted) setAvailable(data?.gemini === true);
-      })
-      .catch(() => {
-        /* Local review remains available offline. */
-      });
-    return () => controller.abort();
-  }, []);
   const [ai, setAI] = useState(false);
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const refresh = async () => {
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      const timer = setTimeout(() => current.abort(), 8000);
+      try {
+        const response = await fetch("/api/capabilities", {
+          signal: current.signal,
+          cache: "no-store",
+        });
+        const enabled = response.ok && (await response.json())?.gemini === true;
+        if (!current.signal.aborted) {
+          setAvailable(enabled);
+          if (!enabled) setAI(false);
+        }
+      } catch {
+        // Local review stays usable until connectivity returns.
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    void refresh();
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
   const [save, setSave] = useState<boolean | Snapshot>(false);
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(0);
   const [reply, setReply] = useState("");
-  const [changes, setChanges] = useState<Patch[]>([]);
+  const [previewing, setPreviewing] = useState(false);
+  const changes = useMemo(() => review && previewing ? visiblePatches(review,reply) : [], [review,reply,previewing]);
   const [previous, setPrevious] = useState<ReplyUndo>();
   const [selected, setSelected] = useState<Decision>();
   const origin = useRef<HTMLButtonElement | null>(null);
@@ -171,14 +197,14 @@ export default function Workspace() {
     if (review && !(await ask("Replace this review?", "A new review will replace your current decisions, edits and replies.", "Replace review"))) return;
     started.current = true;
     let mode = offline ? "Offline · Local review" : "Local review";
-    if (ai && !offline) {
+    if (available && ai && !offline) {
       const controller = new AbortController();
       pending.current = controller;
       setBusy(true);
       try {
         const response = await fetch("/api/review", {
           method: "POST",
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, mode: "gemini" }),
           headers: { "Content-Type": "application/json" },
           signal: AbortSignal.any([
             controller.signal,
@@ -227,7 +253,7 @@ export default function Workspace() {
     );
     setCollapsed(false);
     navigateTo(1);
-    setChanges([]);
+    setPreviewing(false);
     setReply("");
     setSelected(undefined);
     setPrevious(undefined);
@@ -248,14 +274,14 @@ export default function Workspace() {
       "Apply changes",
     ))) return false;
     if (result === review) return false;
-    setChanges([]);
+    setPreviewing(false);
     setReview({ ...result, revision: (review.revision ?? 0) + 1 });
     return true;
   }
   function editOutput(value: string) {
     if (notice === "Copied") setNotice("");
     if (!review) return;
-    setChanges([]);
+    setPreviewing(false);
 
     setReview({
       ...review,
@@ -279,7 +305,7 @@ export default function Workspace() {
     setEditing(!item.review || item.text !== item.review.text);
     setReply(item.reply);
     setTab(0);
-    setChanges([]);
+    setPreviewing(false);
     setSelected(undefined);
     setPrevious(undefined);
     setAI(false);
@@ -295,7 +321,7 @@ export default function Workspace() {
     setCurrent(undefined);
     setSave(false);
     setReview(undefined);
-    setChanges([]);
+    setPreviewing(false);
     setPrevious(undefined);
     setReply("");
     setSelected(undefined);
@@ -392,6 +418,7 @@ export default function Workspace() {
   return (
     <>
       {confirmation}
+      <Tooltip />
       <div className={toggle ? "shell toggled" : "shell"}>
         <aside className="sidebar">
           <div className="brand">
@@ -499,6 +526,7 @@ export default function Workspace() {
                       our server. Replies and draft edits stay here. Check each
                       suggestion against the original words.
                     </Dialog.Description>
+                    <ControlGuide />
                     <Dialog.Close className="primary">Got it</Dialog.Close>
                   </Dialog.Content>
                 </Dialog.Portal>
@@ -697,6 +725,7 @@ export default function Workspace() {
                   {["Check each quote and add the tasks you agree to.", "Check the wording before copying or downloading your brief.", "Edit these questions and send them to your client."][tab]}
                   {tab === 0 && <p>Confirmed means clearly stated. Unclear needs a decision. Missing means the client left a detail out. Excluded stays out of the work.</p>}
                 </div>
+                {tab === 0 && <ReviewSummary review={review}/>}
                 {progress}
                 <div className="columns">
                   <section className="context">
@@ -792,7 +821,7 @@ export default function Workspace() {
                         aria-invalid={reply.length > 10000}
                         onChange={(e) => {
                           setReply(e.target.value);
-                          setChanges([]);
+                          setPreviewing(false);
                         }}
                         placeholder="Paste a clarification…"
                       />
@@ -804,77 +833,49 @@ export default function Workspace() {
                       <button
                         disabled={!reply.trim() || reply.length > 10000}
                         onClick={() => {
-                          const proposals = propose(review, reply);
-                          setChanges(proposals);
+                          const proposals = visiblePatches(review, reply);
+                          setPreviewing(true);
                           if (!proposals.length)
                             setNotice(
-                              "No matching decision. Try a specific date or page count.",
+                              "Brief unchanged. No new clear change was found. Try a specific date, quantity or task.",
                             );
                         }}
                       >
                         Preview changes →
                       </button>
-                      {changes.map((row) => (
-                        <article key={row.key}>
-                          {[...review.rows, ...review.exclusions]
-                            .filter((old) => row.targets.includes(old.id))
-                            .map((old) => old.quote || old.message)
-                            .join(" / ")}{" "}
-                          → <strong>{row.quote}</strong>
-                          {row.target && (
-                            <p>
-                              {row.status === "Excluded"
-                                ? row.message
-                                : "Include online ordering in scope"}
-                            </p>
-                          )}
-                          <div className="line">
-                            <button
-                              onClick={async () => {
-                                const next = acceptPatch(review, row, reply);
-                                if (next !== review && await update(next)) {
-                                  setPrevious({
-                                    before: review,
-                                    targets: row.targets,
-                                  });
-                                  setSelected(undefined);
-                                  setChanges(
-                                    propose(
-                                      {
-                                        ...next,
-                                        revision: (review.revision ?? 0) + 1,
-                                      },
-                                      reply,
-                                    ).filter((p) =>
-                                      changes.some(
-                                        (c) => c !== row && c.key === p.key,
-                                      ),
-                                    ),
-                                  );
-                                }
-                              }}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() =>
-                                setChanges(
-                                  changes.filter((other) => other !== row),
-                                )
-                              }
-                            >
-                              Keep pending
-                            </button>
-                          </div>
-                        </article>
-                      ))}
+                      <Comparison review={review} changes={changes}
+                        approve={async row=>{
+                          const next=acceptPatch(review,row,reply);
+                          if(next!==review && await update(next)){
+                            setPrevious({before:review,targets:row.targets});
+                            setSelected(undefined);
+                            setPreviewing(true);
+                            setNotice("Change approved.");
+                          }
+                        }}
+                        decide={async (row,state)=>{
+                          if(await update(deferPatch(review,row,state))){
+                            setPreviewing(true);
+                            setNotice(state==="pending"?"Saved as pending.":"Change rejected.");
+                          }
+                        }}
+                        reopen={async item=>{
+                          if(reply && reply!==item.source && !await ask("Replace reply?", "This restores the earlier message in the reply box.", "Restore reply"))return;
+                          const next={...review,deferred:review.deferred?.filter(d=>d!==item)};
+                          if(await update(next)){
+                            setReply(item.source);
+                            setPreviewing(true);
+                            if(!visiblePatches(next,item.source).length)setNotice("No changes remain for that message.");
+                          }
+                        }}
+                      />
                       {previous && (
                         <button
                           onClick={async () => {
                             if (!await update(undoReply(review, previous))) return;
                             setPrevious(undefined);
                             setSelected(undefined);
-                            setChanges([]);
+                            setPreviewing(false);
                           }}
                         >
                           Undo last approval
@@ -938,7 +939,7 @@ export default function Workspace() {
                                 const edits = { ...review.edits };
                                 delete edits[tab];
                                 setNotice("Suggested text restored.");
-                                setChanges([]);
+                                setPreviewing(false);
                                 setReview({
                                   ...review,
                                   revision: (review.revision ?? 0) + 1,
