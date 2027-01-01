@@ -1,3 +1,6 @@
+function dateValues(text) {
+  return text.match(/\b(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*(?:\s+\d{4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d{1,2}|\d{4}-\d\d-\d\d)\b/gi) || [];
+}
 const prompts = {
   date: "Which date should we plan to launch on?",
   pages: "How many pages do you need, and what should they cover?",
@@ -92,17 +95,14 @@ function analyze(text) {
         continue;
       }
       for (const match of q.matchAll(
-        /\b(modern|simple|quickly|soon|asap|clean|beautiful|fast|urgent|nice|professional)\b/gi,
+        /\b(cool|modern|simple|quickly|soon|asap|clean|beautiful|fast|urgent|nice|professional)\b/gi,
       )) {
         const key = /quick|soon|asap|fast|urgent/i.test(match[0])
           ? "date"
           : "style";
         add("Unclear", key, match[0], prompts[key]);
       }
-      const datesInClause =
-        q.match(
-          /\b(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*(?:\s+\d{4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d{1,2}|\d{4}-\d\d-\d\d)\b/gi,
-        ) || [];
+      const datesInClause = dateValues(q);
       const date = datesInClause.length > 0;
       if (date) {
         for (const value of datesInClause)
@@ -132,6 +132,10 @@ function analyze(text) {
         )
       )
         add("Unclear", "date", q, prompts.date);
+      if (/^(?:we|i|the client)(?:['’]ll| will| can)?\s+(?:send|provide|supply|share)\b.*\blogos?\b/i.test(q)) {
+        add("Confirmed", "images", q);
+        continue;
+      }
       if (
         /^(?:please\s+)?(?:you\s+(?:will\s+|should\s+)?|you’ll\s+|your team (?:will )?)?(?:write|create|source|prepare|supply|provide|send)\b/i.test(
           q,
@@ -187,7 +191,7 @@ function analyze(text) {
     add(
       conflict ? "Unclear" : "Confirmed",
       d.key,
-      d.q,
+      conflict && dateValues(d.q).length > 1 ? d.value : d.q,
       conflict ? "Conflicting dates. Which one applies?" : d.q,
     );
   }
@@ -360,4 +364,4 @@ function mergeDraftEdits(edits, before, after) {
   return result;
 }
 if (typeof module !== "undefined")
-  Object.assign(module.exports, { replyChanges, mergeDraftEdits });
+  Object.assign(module.exports, { replyChanges, mergeDraftEdits, dateValues });

@@ -24,6 +24,7 @@ const review: z.ZodType<Review> = z.looseObject({
   exclusions: z.array(decision),
   replies: strings,
   approved: strings,
+  bulkAdded: strings.optional(),
   rejected: strings,
   completed: strings,
   amendments: z.record(z.string(), z.string()),

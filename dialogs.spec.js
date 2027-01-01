@@ -13,6 +13,7 @@ test("mobile undo restores multiple saved copies without replacing edits", async
   const click = name => button(page, name).click();
   await click("Review request");
   await click("Brief");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#draft").fill("Saved edits");
   await click("My briefs");
   await page.getByLabel("Brief name").fill("First");
@@ -51,6 +52,7 @@ test("confirmation defaults to Cancel, Escape returns focus and restore requires
   await expect(page.locator("#request")).toHaveValue("Build a website.");
   await click("Review request");
   await click("Brief");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#draft").fill("Custom");
   await click("Restore suggested text");
   await click("Cancel");
@@ -85,6 +87,7 @@ test("cancel keeps approved tasks and custom wording intact", async ({ page }) =
   await click("Review request");
   await click("Add to checklist");
   await click("Brief");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#draft").fill("Custom website");
   await click("Review");
   await click("Included · Remove");

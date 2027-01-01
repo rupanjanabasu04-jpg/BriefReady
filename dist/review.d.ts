@@ -18,3 +18,5 @@ export function mergeDraftEdits(
   before: Finding[],
   after: Finding[],
 ): Record<number, string>;
+
+export function dateValues(text: string): string[];

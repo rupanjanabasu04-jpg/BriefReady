@@ -1,3 +1,4 @@
+import { dateValues } from "../dist/review";
 import type { Finding } from "../dist/review";
 
 const categories: Record<string, string> = {
@@ -34,6 +35,7 @@ export type Review = {
   exclusions: Decision[];
   replies: string[];
   approved: string[];
+  bulkAdded?: string[];
   rejected: string[];
   completed: string[];
   amendments: Record<string, string>;
@@ -150,6 +152,16 @@ export function actionable(r: Review, d: Decision) {
 export function tasks(r: Review) {
   return r.rows.filter((d) => actionable(r, d) && r.approved.includes(d.id));
 }
+export function addConfirmed(r: Review) {
+  const bulkAdded = r.rows.filter(d => actionable(r, d) && !r.approved.includes(d.id)).map(d => d.id);
+  return bulkAdded.length ? { ...r, bulkAdded, approved: [...r.approved, ...bulkAdded] } : r;
+}
+
+export function undoConfirmed(r: Review) {
+  const keep = (id: string) => !r.bulkAdded?.includes(id);
+  return { ...r, approved: r.approved.filter(keep), completed: r.completed.filter(keep), bulkAdded: [] };
+}
+
 export function label(r: Review, d: Decision) {
   return r.amendments[d.id]
     ? r.amendments[d.id] + " (manually edited)"
@@ -157,6 +169,42 @@ export function label(r: Review, d: Decision) {
       ? d.quote + " (manually selected)"
       : d.quote;
 }
+export const greeting = "Hi, before I start, could you confirm these?";
+export const closing = "Thank you";
+
+export function clientMessage(body: string) {
+  if (!body.trim()) return "";
+  return [greeting, body, closing].join("\n\n");
+}
+
+export function dateGroup(d: Decision) {
+  if (d.key === "date") return "deadline";
+  if (d.key !== "milestone") return "";
+  if (/wireframe/i.test(d.quote)) return "wireframe";
+  if (/draft|preview/i.test(d.quote)) return "draft";
+  return "review";
+}
+
+export function clashes(r: Review, group: string) {
+  if (!group) return [];
+  return r.rows.filter(d => dateGroup(d) === group &&
+    d.status === "Unclear" && d.message.startsWith("Conflicting"));
+}
+
+export function dateQuestion(rows: Decision[]) {
+  const dates = [...new Set(rows.flatMap(d => dateValues(d.quote)))];
+  const list = new Intl.ListFormat("en-GB").format(dates);
+  return dates.length > 1 ? "You mentioned " + list + ". Which one is correct?" : "Which date is correct?";
+}
+
+export function questionCount(r: Review) {
+  const body = output(r, 2);
+  const shown = body.split("\n").filter(line => line.trim()).length;
+  const total = questions(r).length;
+  return shown + (shown === 1 ? " open question" : " open questions") +
+    (!r.expanded && total > shown && r.edits[2] === undefined ? " shown of " + total : "");
+}
+
 export function questions(r: Review) {
   const rank = [
     "date",
@@ -176,20 +224,10 @@ export function questions(r: Review) {
   const open = r.rows
     .filter((d) => d.status === "Missing" || d.status === "Unclear")
     .sort((a, b) => priority(a) - priority(b));
-  const conflict = open.some(
-    (d) => d.key === "date" && d.message.startsWith("Conflicting"),
-  );
-  return [
-    ...new Set(
-      open.map((d) =>
-        conflict && d.key === "date"
-          ? "Which date should we plan to launch on?"
-          : d.key === "milestone" && d.message.startsWith("Conflicting")
-            ? "Which date should we use for the review milestone?"
-            : d.message,
-      ),
-    ),
-  ];
+  return [...new Set(open.map(d => {
+    const group = clashes(r, dateGroup(d));
+    return group.length > 1 ? dateQuestion(group) : d.message;
+  }))];
 }
 export function generate(r: Review) {
   const work = tasks(r),
@@ -207,7 +245,7 @@ export function generate(r: Review) {
         )
       : ["No approved deliverables yet"]),
     ...(details.length
-      ? ["", "Agreed details", ...new Set(details.map((d) => d.quote))]
+      ? ["", "Agreed details", ...new Set(details.map((d) => d.key === "pages" && /^\d+[- ]page$/i.test(d.quote) && !/^1[- ]/.test(d.quote) ? d.quote.replace(/[- ]page$/i, " pages") : d.quote))]
       : []),
     ...(r.exclusions.length
       ? [
@@ -252,6 +290,7 @@ export function change(
   return {
     ...r,
     amendments,
+    bulkAdded: r.bulkAdded?.filter(key => key !== id),
     approved: toggle(r.approved, action === "approve"),
     rejected: toggle(r.rejected, action === "reject"),
     completed: action === "approve" ? r.completed : toggle(r.completed, false),
@@ -400,12 +439,8 @@ export function addExcerpt(r: Review, start: number, end: number): Review {
 }
 
 export function chooseDeadline(r: Review, chosen: Decision): Review {
-  const conflicts = r.rows.filter(
-    (d) =>
-      d.key === "date" &&
-      d.status === "Unclear" &&
-      d.message.startsWith("Conflicting"),
-  );
+  const group = dateGroup(chosen);
+  const conflicts = clashes(r, group);
   if (
     !conflicts.includes(chosen) ||
     conflicts.length < 2 ||
@@ -413,13 +448,20 @@ export function chooseDeadline(r: Review, chosen: Decision): Review {
     evidenceFor(r, chosen)?.slice(chosen.start, chosen.end) !== chosen.quote
   )
     return r;
+  const date = dateValues(chosen.quote)[0];
+  if (!date) return r;
+  const source = evidenceFor(r, chosen);
+  const offset = chosen.start + chosen.quote.indexOf(date);
+  const narrow = group === "deadline" && source.indexOf(date) === source.lastIndexOf(date);
   const settled = decision(
-    { ...chosen, status: "Confirmed", message: chosen.quote },
+    { ...chosen, status: "Confirmed", message: narrow ? date : chosen.quote,
+      ...(narrow ? {quote: date, start: offset, end: offset + date.length} : {}) },
     evidenceFor(r, chosen),
     chosen.sourceId,
   );
   return {
     ...r,
-    rows: [...r.rows.filter((d) => !conflicts.includes(d)), settled],
+    rows: [...r.rows.filter(d => !conflicts.includes(d) &&
+      !(group === "deadline" && d.key === "date" && /^(quickly|soon|asap|fast|urgent)$/i.test(d.quote))), settled],
   };
 }

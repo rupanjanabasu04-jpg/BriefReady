@@ -230,7 +230,7 @@ export default function MyBriefs({
                 onChange={(e) => setQuery(e.target.value)}
               />
               {!visible.length && (
-                <p>
+                <p className="empty"><FolderOpen aria-hidden />
                   {items.length
                     ? "No matching briefs."
                     : "No saved briefs yet. Enter a request, then save it here."}

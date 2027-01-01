@@ -1,4 +1,4 @@
-import { Copy, Download, FileText, Mail, MessageCircle, Printer, Share2 } from "lucide-react";
+import { Check, Copy, Download, FileText, Mail, MessageCircle, Printer, Share2 } from "lucide-react";
 import { makePdf } from "./pdf";
 
 function download(blob: Blob, name: string) {
@@ -12,25 +12,16 @@ function download(blob: Blob, name: string) {
   }
 }
 
-export default function ShareExport({ value, brief, notify, select }: {
+export default function ShareExport({ value, brief, notify, copy, copied }: {
   value: string;
   brief: boolean;
   notify: (message: string) => void;
-  select: () => void;
+  copy: () => void;
+  copied: boolean;
 }) {
   const title = brief ? "Project brief" : "Client questions";
   const name = brief ? "Brief" : "Questions";
   const empty = !value.trim();
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      notify(title + " copied.");
-    } catch {
-      select();
-      notify("Clipboard unavailable. Text selected. Use Copy.");
-    }
-  }
 
   function save(pdf: boolean) {
     try {
@@ -72,7 +63,7 @@ export default function ShareExport({ value, brief, notify, select }: {
         ? "Project brief · Includes your latest edits."
         : "Client questions only · Shares the questions shown above."}</p>
       <div>
-        <button className="primary" onClick={copy}><Copy aria-hidden />Copy {name.toLowerCase()}</button>
+        <button className="primary" onClick={copy}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}Copy {name.toLowerCase()}</button>
         <button onClick={() => save(true)}><Download aria-hidden />Download PDF</button>
         <button onClick={() => share(false)}><MessageCircle aria-hidden />WhatsApp</button>
         <button onClick={() => share(true)}><Mail aria-hidden />Email</button>

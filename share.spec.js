@@ -23,14 +23,16 @@ test("both handoffs use only the active edited output", async ({ page }) => {
   });
   for (const [tab, value] of [["Brief", "☑ Café & logo\nFee #1 + tax"], ["Questions", "1. Who supplies A&B?"]]) {
     await button(page, tab).click();
+    if (tab === "Brief") await page.getByRole("button", { name: "Edit", exact: true }).click();
     await page.locator("#draft").fill(value);
+    const expected = tab === "Brief" ? value : "Hi, before I start, could you confirm these?\n\n" + value + "\n\nThank you";
     await button(page, "WhatsApp").click();
     const url = new URL(await page.evaluate(() => window.shared));
     expect(url.origin).toBe("https://wa.me");
-    expect(url.searchParams.get("text")).toBe(value);
+    expect(url.searchParams.get("text")).toBe(expected);
     await button(page, "Email").click();
     const email = new URL(await page.evaluate(() => window.email));
-    expect(email.searchParams.get("body")).toBe(value);
+    expect(email.searchParams.get("body")).toBe(expected);
   }
 });
 
@@ -38,6 +40,7 @@ test("PDF downloads paginate and keep questions separate", async ({ page }, info
   for (const tab of ["Brief", "Questions"]) {
     await button(page, tab).click();
     const value = tab === "Brief" ? "Deliverables\n☑ Café design\n" + "Artwork\n".repeat(51) + "Final proof" : "1. Who supplies the images?";
+    if (tab === "Brief") await page.getByRole("button", { name: "Edit", exact: true }).click();
     await page.locator("#draft").fill(value);
     const pending = page.waitForEvent("download");
     await button(page, "Download PDF").click();
@@ -50,6 +53,10 @@ test("PDF downloads paginate and keep questions separate", async ({ page }, info
     expect(data.match(/\/Type \/Page /g)).toHaveLength(tab === "Brief" ? 2 : 1);
     const hex = s => Buffer.from(s, "utf16le").swap16().toString("hex");
     expect(data).toContain(hex(value.split("\n").pop()));
+    if (tab === "Questions") {
+      expect(data).toContain(hex("Hi, before I start, could you confirm these?"));
+      expect(data).toContain(hex("Thank you"));
+    }
     expect(data).not.toContain(hex(tab === "Brief" ? "Who supplies" : "Café design"));
   }
 });

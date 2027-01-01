@@ -17,6 +17,7 @@ for (const width of [320, 1440]) {
     await button("Next").click();
     await expect(current).toHaveAccessibleName("Brief");
     await expect(page.locator("#draft")).toHaveValue(/website/);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
     await page.locator("#draft").fill("My edited project brief");
     await button("Next").click();
     await expect(current).toHaveAccessibleName("Questions");

@@ -11,6 +11,7 @@ test("named briefs survive reload and leave the remembered review intact", async
   await page.locator("#request").fill("Build a website. No payments.");
   await click("Review request");
   await click("Brief");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#draft").fill("Remember this review");
   await page.getByLabel("Remember draft").check();
   await click("My briefs");
@@ -27,6 +28,7 @@ test("named briefs survive reload and leave the remembered review intact", async
   await click("Open brief");
   await click("Brief");
   await expect(page.locator("#draft")).toHaveValue("Remember this review");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#draft").fill("Only Gamma");
   await click("My briefs");
   await click("Save changes to “Gamma”");

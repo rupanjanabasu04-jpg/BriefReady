@@ -14,13 +14,11 @@ import {
   SlidersHorizontal,
   LockKeyhole,
   MessageSquareText,
-  ScanText,
-  Quote,
+  CalendarDays, Copy, ChevronDown,
   ArrowUpRight,
   Layers,
   Check,
-  CircleDashed,
-  CircleAlert,
+
   Plus,
 } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -33,6 +31,7 @@ import {
 } from "./patches";
 import { analyze } from "../dist/review";
 import { BriefAutosave, DraftStatus } from "./Autosave";
+import { DocumentView, RequestDrawing } from "./Document";
 import ShareExport from "./ShareExport";
 import { useConfirmation } from "./Confirmation";
 import MyBriefs from "./MyBriefs";
@@ -42,23 +41,31 @@ import { readDraft, writeDraft, type Review } from "./drafts";
 const example =
   "Build a modern website quickly. We need a contact form but no online payments. Launch by 10 March. Actually, we need it by 1 March.";
 const samples = [
-  { name: "Website redesign", icon: Globe, text: example },
+  { name: "Website redesign", hint: "Two dates and an exclusion", icon: Globe, text: example },
   {
-    name: "Brand identity",
+    name: "Brand identity", hint: "Logo concepts and file formats",
     icon: PenTool,
     text: "Design three logo concepts. Supply SVG files. No website. Deliver by 12 June.",
   },
   {
-    name: "Café menu",
+    name: "Café menu", hint: "Photos and optional ordering",
     icon: Coffee,
     text: "Build a bakery website. Add a menu page. I’ll send the photos. Maybe add online ordering later.",
+  },
+  {
+    name: "Five-page site", icon: CalendarDays, hint: "Page count and clashing dates",
+    text: "We need a 5 page website by 1 March. Actually it must be live by 20 February. No blog.",
+  },
+  {
+    name: "College fest", icon: PenTool, hint: "Vague style and a supplied logo",
+    text: "Make a cool poster for our college fest ASAP. We will send the logo. No printing.",
   },
 ];
 const tabs = ["Review", "Brief", "Questions"];
 import {
   addExcerpt,
   createReview,
-  output,
+  output, clientMessage, greeting, closing,
   evidenceFor,
   reconcile,
   type Decision,
@@ -134,7 +141,7 @@ export default function Workspace() {
   }, []);
   useEffect(() => {
     if (!notice) return;
-    const id = setTimeout(() => setNotice(""), 4000);
+    const id = setTimeout(() => setNotice(""), notice === "Copied" || notice.startsWith("Added") ? 2100 : 4000);
     return () => clearTimeout(id);
   }, [notice]);
   async function submit() {
@@ -196,6 +203,7 @@ export default function Workspace() {
     setReview(
       createReview({ text, rows, mode, approved: [], replies: [], edits: {} }),
     );
+    setCollapsed(false);
     navigateTo(1);
     setChanges([]);
     setReply("");
@@ -223,6 +231,7 @@ export default function Workspace() {
     return true;
   }
   function editOutput(value: string) {
+    if (notice === "Copied") setNotice("");
     if (!review) return;
     setChanges([]);
 
@@ -237,6 +246,8 @@ export default function Workspace() {
   function openBrief(item: Brief) {
     started.current = true;
     setCurrent(item);
+    setEditBrief(false);
+    setCollapsed(false);
     setDetached(true);
     setSave(false);
     setText(item.text);
@@ -278,14 +289,39 @@ export default function Workspace() {
   const step = editing || !review ? 0 : tab + 1;
   const canResume = review?.text === text;
   function navigateTo(index: number) {
+    setEditBrief(false);
+    if (window.innerWidth <= 1050) setCollapsed(index >= 2);
+    if (notice === "Copied" || notice.startsWith("Added")) setNotice("");
     setEditing(index === 0);
     if (index) setTab(index - 1);
     setToggle(false);
     requestAnimationFrame(() => {
       const current = document.querySelector<HTMLElement>('.steps [aria-current="step"]');
       current?.focus({ preventScroll: true });
-      current?.closest(".journey")?.scrollIntoView({ block: "start" });
+      window.scrollTo(0, 0);
     });
+  }
+  const [editBrief, setEditBrief] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const value = review && tab ? output(review, tab) : "";
+  const exported = tab === 2 ? clientMessage(value) : value;
+  const copied = notice === "Copied";
+  function startEdit() {
+    setEditBrief(true);
+    requestAnimationFrame(() => draft.current?.focus());
+  }
+  async function copyOutput() {
+    try {
+      await navigator.clipboard.writeText(exported);
+      setNotice("Copied");
+    } catch {
+      if (tab === 1) setEditBrief(true);
+      requestAnimationFrame(() => {
+        draft.current?.focus();
+        draft.current?.select();
+      });
+      setNotice("Clipboard unavailable. Text selected. Use Copy.");
+    }
   }
   const progress = (
     <div className="journey">
@@ -309,6 +345,17 @@ export default function Workspace() {
           <button onClick={() => navigateTo(step - 1)}>
             <ArrowLeft /> Back
           </button>
+          {step === 1 ? (
+            <button onClick={() => {
+              const box = document.getElementById("reply");
+              box?.focus({preventScroll: true});
+              box?.scrollIntoView({block: "center"});
+            }}>Paste client reply</button>
+          ) : (
+            <button disabled={!exported.trim()} onClick={copyOutput}>
+              {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? "Copied" : "Copy"}
+            </button>
+          )}
           {step < tabs.length && (
             <button className="primary" onClick={() => navigateTo(step + 1)}>
               Next <ArrowRight />
@@ -318,7 +365,6 @@ export default function Workspace() {
       )}
     </div>
   );
-  const value = review && tab ? output(review, tab) : "";
   return (
     <>
       {confirmation}
@@ -366,10 +412,10 @@ export default function Workspace() {
             </button>
           ))}
           <small>Examples</small>
-          {samples.map(({ icon: Icon, name, text }) => (
-            <button key={name} onClick={() => loadSample(text)} disabled={busy}>
+          {samples.map(({ icon: Icon, name, text, hint }) => (
+            <button className="exampleChoice" key={name} onClick={() => loadSample(text)} disabled={busy}>
               <Icon />
-              {name}
+              <span>{name}<span>{hint}</span></span>
             </button>
           ))}
           <div className="spacer" />
@@ -429,10 +475,52 @@ export default function Workspace() {
             </nav>
           </header>
           <main>
+            <div className="saving">
+              {current && (
+                <BriefAutosave
+                  key={current.key}
+                  snapshot={snapshot}
+                  current={current}
+                  onSaved={setCurrent}
+                />
+              )}
+              {(save || review || text.trim()) && (
+                <div className="saveControl">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!save}
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        if (detached && checked) {
+                          if (!(await ask("Replace remembered draft?", "This editor will replace the draft remembered on this device. Named briefs will stay.", "Replace draft"))) return;
+                          setDetached(false);
+                        }
+                        started.current = true;
+                        setSave(checked);
+                        if (!checked)
+                          writeDraft().catch(() =>
+                            setNotice("Storage unavailable"),
+                          );
+                      }}
+                    />{" "}
+                    Remember draft
+                  </label>
+                  {save && (
+                    <DraftStatus
+                      snapshot={snapshot}
+                      restored={typeof save === "object" ? save : undefined}
+                      notify={setNotice}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
             {editing || !review ? (
               <section id="start">
                 <div className="sheet">
                   <div className="intro">
+                    <RequestDrawing />
                     <h1>New <em>brief</em></h1>
                     <p>
                       Turn a client message into a clear project brief.
@@ -521,7 +609,7 @@ export default function Workspace() {
                         disabled={busy || !text.trim() || text.length > 10000}
                       >
                         {busy ? "Checking…" : canResume ? "Next" : (
-                          <><span aria-hidden="true">Next · </span>Review request</>
+                          "Review request"
                         )}
                         <ArrowRight />
                       </button>
@@ -550,60 +638,23 @@ export default function Workspace() {
                       ? "Google Gemini will receive your message. Remove private details first."
                       : "Local review stays in your browser."}
                   </div>
-                  <section className="sample">
-                    <h2
-                      style={{
-                        fontSize: 15,
-                        fontWeight: 600,
-                        letterSpacing: 0,
-                      }}
-                    >
-                      <ScanText />
-                      Example review
-                    </h2>
-                    <div className="examplegrid">
-                      <blockquote>
-                        <Quote aria-hidden="true" />
-                        “Build a <mark>modern</mark> website quickly. We need a
-                        contact form but no online payments.”
-                      </blockquote>
-                      <div>
-                        <p>
-                          <b className="confirmed">
-                            <Check />
-                            Confirmed
-                          </b>
-                          Website and contact form
-                        </p>
-                        <p>
-                          <b className="unclear">
-                            <CircleAlert />
-                            Unclear
-                          </b>
-                          What does “modern” mean?
-                        </p>
-                        <p>
-                          <b className="missing">
-                            <CircleDashed />
-                            Missing
-                          </b>
-                          Who will write the copy?
-                        </p>
-                      </div>
-                    </div>
-                  </section>
+
                 </div>
               </section>
             ) : (
               <section id="work">
                 <div className="line">
-                  <h1 style={{ fontSize: 32 }}>Project review</h1>
+                  <h1 style={{ fontSize: 32 }}>{["Project review", "Project brief", "Client questions"][tab]}</h1>
                   <button onClick={() => setEditing(true)}>Edit request</button>
                 </div>
+                {progress}
                 <div className="columns">
-                  <section>
-                    <div className="paper" ref={source}>
-                      <small>CLIENT REQUEST</small>
+                  <section className="context">
+                    <div className="paper sourceCard" ref={source}>
+                      <button className="sourceToggle" aria-expanded={!collapsed} aria-controls="messageContent" onClick={() => setCollapsed(!collapsed)}>
+                        <MessageSquareText /> Client message <ChevronDown />
+                      </button>
+                      <div id="messageContent" hidden={collapsed}>
                       <div id="source">
                         {selected?.reply && review.text}
                         {selected?.reply && <b>Client reply</b>}
@@ -653,11 +704,11 @@ export default function Workspace() {
                               );
                             if (await update(next)) {
                               setTab(0);
-                              setNotice("Selection added for review.");
+                              setNotice("Added for review.");
                             }
                           }}
                         >
-                          Propose selected text
+                          Add a missed point
                         </button>
                       )}
                       {!!review.replies.length && (
@@ -680,8 +731,9 @@ export default function Workspace() {
                           ← Back to finding
                         </button>
                       )}
+                      </div>
                     </div>
-                    <div className="paper">
+                    <div className="paper replyCard">
                       <label htmlFor="reply">Client reply</label>
                       <textarea
                         autoComplete="off"
@@ -780,15 +832,16 @@ export default function Workspace() {
                       )}
                     </div>
                   </section>
-                  <section>
-                    {progress}
+                  <section className="results" key={tab}>
                     {tab === 0 ? (
                       <Findings
+                        notify={setNotice}
                         ask={ask}
                         review={review}
                         update={update}
                         selected={selected}
                         trace={(d, button) => {
+                          setCollapsed(false);
                           origin.current = button;
                           setSelected(d);
                           requestAnimationFrame(() => {
@@ -808,7 +861,17 @@ export default function Workspace() {
                           value={value}
                           setText={editOutput}
                         />
+                        {tab === 1 && !editBrief && <DocumentView value={value} edit={startEdit} />}
+                        {tab === 2 && value.trim() && <p className="salutation">{greeting}</p>}
                         <textarea
+                          hidden={tab === 1 && !editBrief}
+                          onCopy={e => {
+                            const el = e.currentTarget;
+                            if (tab === 2 && el.selectionStart === 0 && el.selectionEnd === value.length) {
+                              e.preventDefault();
+                              e.clipboardData.setData("text/plain", exported);
+                            }
+                          }}
                           ref={draft}
                           autoComplete="off"
                           id="draft"
@@ -816,7 +879,9 @@ export default function Workspace() {
                           value={value}
                           onChange={(e) => editOutput(e.target.value)}
                         />
-                        <div className="line">
+                        {tab === 2 && value.trim() && <p className="salutation">{closing}</p>}
+                        <div className="line actions">
+                          {tab === 1 && editBrief && <button className="primary" onClick={() => setEditBrief(false)}>Done editing</button>}
                           <button
                             onClick={async () => {
                               if (await ask("Restore suggested text?", "This replaces your edits to the " + (tab === 1 ? "brief" : "questions") + " with the latest generated text.", "Restore text")) {
@@ -836,13 +901,11 @@ export default function Workspace() {
                           </button>
                         </div>
                         <ShareExport
-                          value={value}
+                          value={exported}
                           brief={tab === 1}
                           notify={setNotice}
-                          select={() => {
-                            draft.current?.focus();
-                            draft.current?.select();
-                          }}
+                          copy={copyOutput}
+                          copied={copied}
                         />
                       </div>
                     )}
@@ -850,54 +913,14 @@ export default function Workspace() {
                 </div>
               </section>
             )}
-            <footer>
-              {current && (
-                <BriefAutosave
-                  key={current.key}
-                  snapshot={snapshot}
-                  current={current}
-                  onSaved={setCurrent}
-                />
-              )}
-              {(save || review || text.trim()) && (
-                <div className="saveControl">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!!save}
-                      onChange={async (e) => {
-                        const checked = e.target.checked;
-                        if (detached && checked) {
-                          if (!(await ask("Replace remembered draft?", "This editor will replace the draft remembered on this device. Named briefs will stay.", "Replace draft"))) return;
-                          setDetached(false);
-                        }
-                        started.current = true;
-                        setSave(checked);
-                        if (!checked)
-                          writeDraft().catch(() =>
-                            setNotice("Storage unavailable"),
-                          );
-                      }}
-                    />{" "}
-                    Remember draft
-                  </label>
-                  {save && (
-                    <DraftStatus
-                      snapshot={snapshot}
-                      restored={typeof save === "object" ? save : undefined}
-                      notify={setNotice}
-                    />
-                  )}
-                </div>
-              )}
-            </footer>
+
           </main>
         </div>
       </div>
       {!editing && value.trim() && (
         <section className="printDocument">
           <div>BriefReady · {tab === 1 ? "Project brief" : "Client questions"}</div>
-          <pre>{value}</pre>
+          <pre>{exported}</pre>
         </section>
       )}
       <div id="notice" role="status">

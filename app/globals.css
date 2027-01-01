@@ -1362,3 +1362,87 @@ footer:has(.saveControl) {
   align-items: center;
   font-weight: 650;
 }
+
+/* Request and editor layout */
+.requestArt { display: block; width: 154px; height: 56px; margin: 0 auto 12px; }
+.sheet { padding-top: clamp(16px, 3vh, 38px); }
+.sidebar .exampleChoice { flex: none; padding: 8px 10px; line-height: 1.3; }
+.exampleChoice span span { display: block; color: #714d62; font-size: 12px; margin-top: 3px; font-weight: 430; }
+.sidebar small { margin-top: 12px; }
+.saving { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; width: min(1080px, 95%); margin: auto; padding-top: 10px; }
+.saving:empty { display: none; }
+.saving label { font-size: 13px; }
+main:has(#work) {
+  background-image: linear-gradient(125deg,#fff8fbf2,#faedf6dc 58%,#fff6f3e6),url("./silk.webp");
+}
+#work { padding-top: 14px; }
+#work > .line { margin: 0 0 16px; }
+#work .journey {
+  position: sticky;
+  top: 6px;
+  z-index: 2;
+  padding: 8px 14px;
+  background: #fffafbf5;
+  border: 1px solid #fffcfe;
+}
+#work .steps button { background: transparent; }
+#work button, #findings .actions button { min-height: 42px; border-radius: 12px; }
+#work .stepActions { gap: 4px; padding: 0; }
+#work .stepActions button { justify-content: center; padding-inline: 14px; }
+#work .columns { margin-top: 16px; gap: 16px; }
+#work .columns > .context { position: static; }
+#work :is(.paper, #output, #findings) { border-radius: 20px; padding: clamp(16px,2vw,24px); }
+#work .sourceToggle { width: 100%; padding: 0; background: transparent; font-size: 16px; font-weight: 650; }
+.sourceToggle svg:last-child { margin-left: auto; }
+.sourceToggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+#work :is(button, input, textarea, mark) { scroll-margin-block: 165px 20px; }
+#work #source { margin-top: 6px; }
+#work #messageContent small { display: block; margin: 10px 0; color: #684559; }
+#work .resultGroup { margin-top: 18px; }
+.resultGroup h2 { font: 600 16px "Inter Variable", sans-serif; letter-spacing: -.025em; color: #572342; }
+#findings .bulk { margin-top: 14px; }
+#findings .bulk .primary { color: white; }
+#findings .bulk .primary:disabled { background: #f4ebf1; color: #5b3850; opacity: 1; }
+#findings .dateChoices { padding: 14px; border-radius: 14px; background: #fff7eb; margin-top: 12px; }
+#findings .dateChoices b { min-width: 0; white-space: normal; }
+#findings .dateChoices .quote { display: flex; text-align: left; font-size: 13px; }
+#findings .dateChoices .actions button { background: #fff; border: 1px solid #d6bdc9; color: #6e2048; }
+#findings .dateChoices .actions button:hover { background: #f6e2ed; }
+.document { margin-block: 18px; border: 1px solid #eadde4; border-radius: 14px; padding: clamp(14px,2vw,26px); background: white; box-shadow: 0 5px 20px #56113d0a; }
+.docHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 14px; border-bottom: 2px solid #eddae5; }
+.docHead h2 { font: 28px/1.2 Georgia,serif; color: #551536; }
+.document h3 { color: #812551; font-size: 16px; margin: 18px 0 6px; font-weight: 650; }
+.document p { white-space: pre-wrap; line-height: 1.65; margin-block: 4px; }
+.doneTask { color: #205942; }
+#draft[hidden], #messageContent[hidden] { display: none; }
+#work #draft, #work #reply { border-radius: 12px; background: #fff; }
+#work .salutation { margin: 14px 0; font-size: 15px; }
+#work .empty, .library .empty { display: flex; gap: 9px; align-items: center; color: #70445e; }
+#work .salutation + #draft { min-height: 230px; margin: 0; }
+#notice:not(:empty) { max-width: 90vw; background: #50213f; color: white; box-shadow: 0 8px 22px #56173533; }
+@media(max-width:1050px) {
+  #work .columns > .context { display: contents; }
+  #work .sourceCard { order: -1; }
+  #work .replyCard { order: 1; }
+  #work .paper { margin-bottom: 0; }
+  #work .columns { grid-template-columns: minmax(0,1fr); }
+  #work #source { max-height: 22dvh; }
+  #work .sourceCard { padding-block: 10px; }
+}
+@media(max-width:550px) {
+  .requestArt { width: 122px; height: 44px; }
+  #work .journey { padding: 6px; top: 0; }
+  #work .stepActions button { font-size: 12px; padding-inline: 8px; gap: 4px; }
+  #work .steps button { font-size: clamp(11px,3.3vw,13px); }
+  #work .stepActions svg { width: 14px; }
+  #work .stepActions { margin-top: 0; }
+  .saving { justify-content: center; }
+  #work h1 { font-size: 23px !important; }
+  #work .summary { gap: 5px; }
+  #work .dateChoices > div:first-child { flex-wrap: wrap; }
+  #work .docHead h2 { font-size: 23px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes enter-step { from { opacity: .4; } to { opacity: 1; } }
+  .results, .sheet { animation: enter-step .2s ease-out; }
+}

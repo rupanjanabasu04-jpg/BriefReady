@@ -35,6 +35,7 @@ test("27 migrates the old draft, reloads, blocks a stale second tab and clears",
   const second = await context.newPage();
   await open(second);
   await second.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#draft").fill("First tab revision");
   await page.waitForFunction(async () => {
     const db = await new Promise((resolve) => {
@@ -49,6 +50,7 @@ test("27 migrates the old draft, reloads, blocks a stale second tab and clears",
       };
     });
   });
+  await second.getByRole("button", { name: "Edit", exact: true }).click();
   await second.locator("#draft").fill("Other change");
   await expect(second.getByRole("status")).toContainText("newer draft");
   await second.reload();
