@@ -1,0 +1,47 @@
+const { test, expect } = require("@playwright/test");
+const site = process.env.BASE_URL || "http://127.0.0.1:3100";
+for (const width of [390, 1440]) {
+  test("bulk undo, date choice, document and reply at " + width, async ({page,context}) => {
+    await context.grantPermissions(["clipboard-write","clipboard-read"],{origin:site});
+    await page.setViewportSize({width,height:850});
+    await page.goto(site,{waitUntil:"networkidle"});
+    const button = name => page.getByRole("button",{name,exact:true});
+    const click = name => button(name).click();
+    await expect(page.getByText("Example review")).toHaveCount(0);
+    await click("Try an example");
+    await click("Review request");
+    await expect(page.locator(".dateChoices")).toHaveCount(1);
+    await expect(page.locator(".dateChoices")).toContainText("You mentioned 10 March and 1 March. Which one is correct?");
+    await expect(page.locator(".summary")).toContainText("5 open questions");
+    await click("Client message");
+    await expect(page.locator("#source")).toBeHidden();
+    await click("Client message");
+    await click("Paste client reply");
+    await expect(page.locator("#reply")).toBeFocused();
+    await button("Add to checklist").first().click();
+    await click("Add all confirmed");
+    await expect(page.locator(".summary")).toContainText("2 included");
+    await click("Undo");
+    await expect(page.locator(".summary")).toContainText("1 included");
+    await click("Add all confirmed");
+    await click("Use 1 March");
+    await click("Choose date");
+    await expect(page.locator(".summary")).toContainText("4 open questions");
+    await click("Next");
+    await expect(page.locator(".document")).toContainText("1 March");
+    await expect(page.locator(".document")).not.toContainText("10 March");
+    await click("Edit");
+    await page.locator("#draft").fill("Updated brief");
+    await click("Done editing");
+    await click("Copy");
+    await expect(button("Copied")).toBeVisible();
+    expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe("Updated brief");
+    await click("Next");
+    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+    await expect(page.locator(".journey")).toBeInViewport();
+    await click("Copy questions");
+    const message=await page.evaluate(()=>navigator.clipboard.readText());
+    expect(message).toMatch(/^Hi, before I start, could you confirm these\?\n\n1\.[\s\S]+\n\nThank you$/);
+    expect(message).not.toContain("10 March");
+  });
+}

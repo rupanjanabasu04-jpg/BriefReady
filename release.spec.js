@@ -43,7 +43,7 @@ test("long messages stay editable, manual approval and exact file export", async
     window.getSelection().removeAllRanges();
     window.getSelection().addRange(r);
   });
-  await click("Propose selected text");
+  await click("Add a missed point");
   await click("Add to checklist");
   await click("Brief");
   const value = await page.locator("#draft").inputValue();
@@ -57,7 +57,6 @@ test("undoing copy ownership preserves a separately chosen deadline", async ({
   page,
 }) => {
   await open(page);
-  page.on("dialog", (d) => d.accept());
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
   await page
@@ -67,7 +66,8 @@ test("undoing copy ownership preserves a separately chosen deadline", async ({
   await page.locator("#reply").fill("We supply the copy.");
   await click("Preview changes →");
   await click("Approve");
-  await click("Use this deadline");
+  await click("Use 3 May");
+  await page.getByRole("dialog").getByRole("button", { name: "Choose date" }).click();
   await click("Undo last approval");
   await click("Brief");
   await expect(page.locator("#draft")).toHaveValue(
@@ -81,6 +81,7 @@ test("print includes the edited output and hides private requests", async ({ pag
   await page.locator("#request").fill("Build a website. Private reference 3256.");
   await page.getByRole("button", { name: "Review request" }).click();
   await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#draft").fill("Approved work\nContact form");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".shell")).toBeHidden();

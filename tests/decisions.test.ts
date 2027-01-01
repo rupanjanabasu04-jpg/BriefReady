@@ -71,7 +71,8 @@ it("15 distinguishes stages and conflicts", () => {
   expect(
     r.rows.filter((x) => x.key === "date" && x.status === "Unclear"),
   ).toHaveLength(2);
-  expect(generate(r)[1]).not.toMatch(/3 May|8 May/);
+  expect(generate(r)[1].split("To be confirmed")[0]).not.toMatch(/3 May|8 May/);
+  expect(generate(r)[2]).toContain("You mentioned 3 May and 8 May. Which one is correct?");
 });
 it("16 separates work from existing assets and client dependencies", () => {
   expect(
@@ -207,4 +208,32 @@ it("does not call Gemini in rules mode and discards unverified AI claims", async
     expect(res.status).toBe(429);
     expect(await res.text()).not.toContain("private");
   } finally { vi.unstubAllEnvs(); }
+});
+
+it("keeps each sample's scope, owners, conflicts and exclusions separate", () => {
+  const cases = [
+    ["Build a modern website quickly. We need a contact form but no online payments. Launch by 10 March. Actually, we need it by 1 March.", ["website", "contact form"], ["no online payments"], ["style", "date", "pages", "copy", "done"], []],
+    ["Design three logo concepts. Supply SVG files. No website. Deliver by 12 June.", ["three logo concepts", "SVG files"], ["No website"], ["done"], ["Deliver by 12 June"]],
+    ["Build a bakery website. Add a menu page. I’ll send the photos. Maybe add online ordering later.", ["website", "menu page"], [], ["condition", "date", "pages", "copy", "done"], ["I’ll send the photos"]],
+    ["We need a 5 page website by 1 March. Actually it must be live by 20 February. No blog.", ["website"], ["No blog"], ["date", "copy", "done"], ["5 page"]],
+    ["Make a cool poster for our college fest ASAP. We will send the logo. No printing.", ["poster"], ["No printing"], ["style", "date", "done"], ["We will send the logo"]],
+  ] as const;
+  for (const [text, expected, excluded, pending, details] of cases) {
+    const r = review(text);
+    expect(r.rows.filter(d => d.status === "Confirmed" && d.key === "task").map(d => d.quote)).toEqual(expected);
+    expect(r.exclusions.map(d => d.quote)).toEqual(excluded);
+    expect([...new Set(r.rows.filter(d => d.status !== "Confirmed").map(d => d.key))]).toEqual(pending);
+    expect(r.rows.filter(d => d.status === "Confirmed" && d.key !== "task").map(d => d.quote)).toEqual(details);
+    expect(questions(r)).toHaveLength(pending.length);
+  }
+});
+
+it("resolves a single sentence with two dates and keeps the approved page count", async () => {
+  const {chooseDeadline} = await import("../app/decisions");
+  const r = review("Build a 5 page website. Launch on 10 March or 1 March. No blog.");
+  expect(questions(r)[0]).toBe("You mentioned 10 March and 1 March. Which one is correct?");
+  const selected = chooseDeadline(r, r.rows.find(d => d.quote === "1 March")!);
+  expect(generate(selected)[1]).toContain("5 pages");
+  expect(generate(selected)[1]).not.toContain("10 March");
+  expect(questions(selected).join(" ")).not.toContain("1 March");
 });

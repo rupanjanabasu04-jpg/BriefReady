@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   PanelLeft,
   SquarePen,
@@ -10,16 +11,15 @@ import {
   Coffee,
   ChevronRight,
   ArrowRight,
+  ArrowLeft,
   SlidersHorizontal,
   LockKeyhole,
   MessageSquareText,
-  ScanText,
-  Quote,
+  CalendarDays, Copy, ChevronDown,
   ArrowUpRight,
   Layers,
   Check,
-  CircleDashed,
-  CircleAlert,
+
   Plus,
 } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -30,29 +30,43 @@ import {
   type ReplyUndo,
   type Patch,
 } from "./patches";
-import { analyze } from "../dist/review";
+import { analyze, requestError } from "../dist/review";
+import { BriefAutosave, DraftStatus } from "./Autosave";
+import { DocumentView, RequestDrawing } from "./Document";
+import ShareExport from "./ShareExport";
+import { useConfirmation } from "./Confirmation";
+import MyBriefs from "./MyBriefs";
+import type { Brief, Snapshot } from "./briefs";
 import { readDraft, writeDraft, type Review } from "./drafts";
 
 const example =
   "Build a modern website quickly. We need a contact form but no online payments. Launch by 10 March. Actually, we need it by 1 March.";
 const samples = [
-  { name: "Website redesign", icon: Globe, text: example },
+  { name: "Website redesign", hint: "Two dates and an exclusion", icon: Globe, text: example },
   {
-    name: "Brand identity",
+    name: "Brand identity", hint: "Logo concepts and file formats",
     icon: PenTool,
     text: "Design three logo concepts. Supply SVG files. No website. Deliver by 12 June.",
   },
   {
-    name: "Café menu",
+    name: "Café menu", hint: "Photos and optional ordering",
     icon: Coffee,
     text: "Build a bakery website. Add a menu page. I’ll send the photos. Maybe add online ordering later.",
+  },
+  {
+    name: "Five-page site", icon: CalendarDays, hint: "Page count and clashing dates",
+    text: "We need a 5 page website by 1 March. Actually it must be live by 20 February. No blog.",
+  },
+  {
+    name: "College fest", icon: PenTool, hint: "Vague style and a supplied logo",
+    text: "Make a cool poster for our college fest ASAP. We will send the logo. No printing.",
   },
 ];
 const tabs = ["Review", "Brief", "Questions"];
 import {
   addExcerpt,
   createReview,
-  output,
+  output, clientMessage, greeting, closing,
   evidenceFor,
   reconcile,
   type Decision,
@@ -66,6 +80,19 @@ export default function Workspace() {
   const [review, setReview] = useState<Review>();
   const [editing, setEditing] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [paused, setPaused] = useState<string>();
+  const [invalid, setInvalid] = useState("");
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const sync = () => setOffline(!navigator.onLine);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
   const [available, setAvailable] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -80,7 +107,7 @@ export default function Workspace() {
     return () => controller.abort();
   }, []);
   const [ai, setAI] = useState(false);
-  const [save, setSave] = useState(false);
+  const [save, setSave] = useState<boolean | Snapshot>(false);
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(0);
   const [reply, setReply] = useState("");
@@ -91,17 +118,19 @@ export default function Workspace() {
   const draft = useRef<HTMLTextAreaElement>(null);
   const source = useRef<HTMLDivElement>(null);
   const started = useRef(false);
-  const hydrated = useRef<Review | undefined>(undefined);
-  function loadSample(sample: string) {
+  const snapshot = useMemo(() => ({ text, review, reply }), [text, review, reply]);
+  const { ask, confirmation } = useConfirmation();
+  async function loadSample(sample: string) {
     if (
       text.trim() &&
       text !== sample &&
       !samples.some((s) => s.text === text) &&
-      !confirm("Replace the text in the editor?")
+      !(await ask("Replace your request?", "The example will replace the text in the editor.", "Use example"))
     )
       return;
     started.current = true;
     setEditing(true);
+    setInvalid("");
     setText(sample);
     setAI(false);
     if (window.innerWidth <= 800) setToggle(false);
@@ -113,12 +142,10 @@ export default function Workspace() {
       .then((saved) => {
         if (!saved || !active || started.current) return;
         setText(saved.text);
-        setSave(true);
-        if (saved.rows) {
-          hydrated.current = saved;
-          setReview(saved);
-          setEditing(false);
-        }
+        setSave(saved);
+        setReply(saved.reply);
+        setReview(saved.review);
+        setEditing(!saved.review || saved.review.text !== saved.text);
       })
       .catch(() =>
         setNotice("Storage unavailable. You can still review and copy."),
@@ -128,27 +155,23 @@ export default function Workspace() {
     };
   }, []);
   useEffect(() => {
-    if (save && review && review !== hydrated.current)
-      writeDraft(review).catch((error) =>
-        setNotice(
-          error.message === "STALE_DRAFT"
-            ? "A newer draft exists in another tab. Copy your edits before reloading."
-            : "Could not save this draft. Copy your work before leaving.",
-        ),
-      );
-  }, [review, save]);
-  useEffect(() => {
     if (!notice) return;
-    const id = setTimeout(() => setNotice(""), 4000);
+    const id = setTimeout(() => setNotice(""), notice === "Copied" || notice.startsWith("Added") ? 2100 : 4000);
     return () => clearTimeout(id);
   }, [notice]);
   async function submit() {
-    if (!text.trim() || text.length > 10000 || busy) return;
-    if (review && !confirm("Replace this review and its edits?")) return;
-    started.current = true;
+    if (busy || text.length > 10000) return;
     let rows = analyze(text);
-    let mode = "Local review";
-    if (ai) {
+    const error = requestError(text, rows);
+    setInvalid(error);
+    if (error) {
+      request.current?.focus();
+      return;
+    }
+    if (review && !(await ask("Replace this review?", "A new review will replace your current decisions, edits and replies.", "Replace review"))) return;
+    started.current = true;
+    let mode = offline ? "Offline · Local review" : "Local review";
+    if (ai && !offline) {
       const controller = new AbortController();
       pending.current = controller;
       setBusy(true);
@@ -171,7 +194,7 @@ export default function Workspace() {
           throw Error();
         }
         const data = await response.json();
-        if (data.mode !== "gemini" || !Array.isArray(data.rows) || !data.rows.some((r: {corroborated?: boolean}) => r.corroborated === true))
+        if (data.mode !== "gemini" || !Array.isArray(data.rows) || !data.rows.some((r: {corroborated?: boolean; suggested?: boolean}) => r.corroborated === true || r.suggested === true))
           throw Error("Invalid review");
         createReview({
           text,
@@ -183,10 +206,10 @@ export default function Workspace() {
         });
         rows = data.rows;
         if (controller.signal.aborted) return;
-        mode = "Local review · Gemini matches marked";
+        mode = "Local review · Gemini checked";
       } catch {
         if (controller.signal.aborted) return;
-        mode = "Gemini unavailable · Local review";
+        mode = "Gemini unavailable · Local review used. Your message is unchanged.";
         if (review && review.text === text) {
           setEditing(false);
           setNotice("Retry failed. Your previous review is available.");
@@ -198,29 +221,39 @@ export default function Workspace() {
       }
     }
 
+    setPaused(undefined);
     setReview(
       createReview({ text, rows, mode, approved: [], replies: [], edits: {} }),
     );
-    setTab(0);
-    setEditing(false);
+    setCollapsed(false);
+    navigateTo(1);
     setChanges([]);
     setReply("");
     setSelected(undefined);
     setPrevious(undefined);
   }
-  function update(next: Review) {
+  async function update(next: Review) {
     if (!review) return false;
-    const result = reconcile(review, next, (field, removed, added) =>
-      confirm(
-        `Your ${field} has custom wording. Keep those edits and apply only matching changes? Review your wording afterwards. Cancel leaves everything unchanged.\n\nOriginal lines affected\n${removed.join("\n")}\n\nNew lines\n${added.join("\n") || "(none)"}`,
-      ),
-    );
+    // Reconcile into a candidate first. Apply it only after all edits are reviewed.
+    const warnings: string[] = [];
+    const result = reconcile(review, next, (field, removed, added) => {
+      warnings.push(
+        `Your ${field} has custom wording.\nOriginal lines affected\n${removed.join("\n")}\n\nNew lines\n${added.join("\n") || "(none)"}`,
+      );
+      return true;
+    });
+    if (warnings.length && !(await ask(
+      "Apply matching changes?",
+      "Your custom wording will stay. Check the result for outdated details.\n\n" + warnings.join("\n\n"),
+      "Apply changes",
+    ))) return false;
     if (result === review) return false;
     setChanges([]);
     setReview({ ...result, revision: (review.revision ?? 0) + 1 });
     return true;
   }
   function editOutput(value: string) {
+    if (notice === "Copied") setNotice("");
     if (!review) return;
     setChanges([]);
 
@@ -230,21 +263,48 @@ export default function Workspace() {
       edits: { ...review.edits, [tab]: value },
     });
   }
-  function reset() {
-    if ((review || text) && !confirm("Clear this brief and its saved copy?"))
+  const [current, setCurrent] = useState<Brief>();
+  const [detached, setDetached] = useState(false);
+  function openBrief(item: Brief) {
+    started.current = true;
+    setCurrent(item);
+    setEditBrief(false);
+    setCollapsed(false);
+    setDetached(true);
+    setSave(false);
+    setPaused(undefined);
+    setInvalid("");
+    setText(item.text);
+    setReview(item.review);
+    setEditing(!item.review || item.text !== item.review.text);
+    setReply(item.reply);
+    setTab(0);
+    setChanges([]);
+    setSelected(undefined);
+    setPrevious(undefined);
+    setAI(false);
+    setToggle(false);
+    setNotice("Opened “" + item.name + "”");
+    window.scrollTo(0, 0);
+  }
+  async function reset() {
+    if ((review || text) && !(await ask("Start a new brief?", detached ? "This clears the editor. Saved briefs and your remembered draft will stay." : "This clears the editor and its remembered draft. Named briefs will stay.", "Clear editor")))
       return;
     started.current = true;
     pending.current?.abort();
+    setCurrent(undefined);
     setSave(false);
     setReview(undefined);
     setChanges([]);
     setPrevious(undefined);
     setReply("");
     setSelected(undefined);
+    setPaused(undefined);
+    setInvalid("");
     setText("");
     setEditing(true);
     setAI(false);
-    writeDraft().catch(() => setNotice("Could not clear browser storage."));
+    if (!detached) writeDraft().catch(() => setNotice("Could not clear browser storage."));
   }
   const evidence =
     review && selected ? evidenceFor(review, selected) : undefined;
@@ -252,9 +312,86 @@ export default function Workspace() {
     selected && evidence?.slice(selected.start, selected.end) === selected.quote
       ? selected.start
       : -1;
+  const step = editing || !review ? 0 : tab + 1;
+  const canResume = review?.text === text;
+  function navigateTo(index: number) {
+    setEditBrief(false);
+    if (window.innerWidth <= 1050) setCollapsed(index >= 2);
+    if (notice === "Copied" || notice.startsWith("Added")) setNotice("");
+    setEditing(index === 0);
+    if (index) setTab(index - 1);
+    setToggle(false);
+    requestAnimationFrame(() => {
+      const current = document.querySelector<HTMLElement>('.steps [aria-current="step"]');
+      current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
+  }
+  const [editBrief, setEditBrief] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const value = review && tab ? output(review, tab) : "";
+  const exported = tab === 2 ? clientMessage(value) : value;
+  const copied = notice === "Copied";
+  function startEdit() {
+    setEditBrief(true);
+    requestAnimationFrame(() => draft.current?.focus());
+  }
+  async function copyOutput() {
+    try {
+      await navigator.clipboard.writeText(exported);
+      setNotice("Copied");
+    } catch {
+      if (tab === 1) flushSync(() => setEditBrief(true));
+      draft.current?.focus();
+      draft.current?.select();
+      setNotice("Clipboard unavailable. Text selected. Use Copy.");
+    }
+  }
+  const progress = (
+    <div className="journey">
+      <div className="steps" role="group" aria-label="Brief progress">
+        {["Request", ...tabs].map((name, index) => (
+          <button
+            type="button"
+            key={name}
+            aria-current={step === index ? "step" : undefined}
+            className={index < step ? "past" : ""}
+            disabled={busy || (index > 0 && !canResume)}
+            onClick={() => navigateTo(index)}
+          >
+            <span aria-hidden="true">{index + 1}</span>
+            {name}
+          </button>
+        ))}
+      </div>
+      {step > 0 && (
+        <div className="stepActions">
+          <button onClick={() => navigateTo(step - 1)}>
+            <ArrowLeft /> Back
+          </button>
+          {step === 1 ? (
+            <button onClick={() => {
+              const box = document.getElementById("reply");
+              box?.focus({preventScroll: true});
+              box?.scrollIntoView({block: "center"});
+            }}>Paste client reply</button>
+          ) : (
+            <button disabled={!exported.trim()} onClick={copyOutput}>
+              {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? "Copied" : "Copy"}
+            </button>
+          )}
+          {step < tabs.length && (
+            <button className="primary" onClick={() => navigateTo(step + 1)}>
+              Next <ArrowRight />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
   return (
     <>
+      {confirmation}
       <div className={toggle ? "shell toggled" : "shell"}>
         <aside className="sidebar">
           <div className="brand">
@@ -288,12 +425,10 @@ export default function Workspace() {
           {tabs.map((t, i) => (
             <button
               key={t}
-              disabled={!review || busy}
+              disabled={!review || busy || !canResume}
               className={!editing && tab === i ? "chosen" : ""}
               onClick={() => {
-                setEditing(false);
-                setTab(i);
-                setToggle(false);
+                navigateTo(i + 1);
               }}
             >
               {i === 0 ? <Layers /> : i === 1 ? <FileText /> : <CircleHelp />}
@@ -301,10 +436,10 @@ export default function Workspace() {
             </button>
           ))}
           <small>Examples</small>
-          {samples.map(({ icon: Icon, name, text }) => (
-            <button key={name} onClick={() => loadSample(text)} disabled={busy}>
+          {samples.map(({ icon: Icon, name, text, hint }) => (
+            <button className="exampleChoice" key={name} onClick={() => loadSample(text)} disabled={busy}>
               <Icon />
-              {name}
+              <span>{name}<span>{hint}</span></span>
             </button>
           ))}
           <div className="spacer" />
@@ -335,20 +470,34 @@ export default function Workspace() {
             <ChevronRight className="crumb" size={14} />
             <span className="location">{editing ? "New brief" : "Project review"}</span>
             <nav>
+              <MyBriefs
+                snapshot={snapshot}
+                current={current}
+                onCurrent={setCurrent}
+                onOpen={openBrief}
+                busy={busy}
+              />
+              {(text || review) && <button onClick={reset}>Start over</button>}
               <Dialog.Root>
-                <Dialog.Trigger>
+                <Dialog.Trigger aria-label="How it works">
                   <CircleHelp />
-                  How it works
+                  <span>How it works</span>
                 </Dialog.Trigger>
                 <Dialog.Portal>
                   <Dialog.Overlay className="overlay" />
                   <Dialog.Content className="panel help">
                     <Dialog.Title>Review a request</Dialog.Title>
                     <Dialog.Description>
-                      Paste a client message. Check each quote and approve the
-                      work you agree to include. Edit the brief or copy open
-                      questions. Local review uses language rules and can miss
-                      unusual wording.
+                      Paste “Need a portfolio site. No payments.” Check the quote
+                      and add the portfolio site to your checklist. Payments stay
+                      outside the brief’s tasks. Send the open questions, then
+                      paste the reply and approve each change.
+                    </Dialog.Description>
+                    <Dialog.Description>
+                      Local rules run in this browser. Optional Gemini sends
+                      the whole request and matching phrases to Google through
+                      our server. Replies and draft edits stay here. Check each
+                      suggestion against the original words.
                     </Dialog.Description>
                     <Dialog.Close className="primary">Got it</Dialog.Close>
                   </Dialog.Content>
@@ -357,19 +506,65 @@ export default function Workspace() {
             </nav>
           </header>
           <main>
+            <div className="saving">
+              {current && (
+                <BriefAutosave
+                  key={current.key}
+                  snapshot={snapshot}
+                  current={current}
+                  onSaved={setCurrent}
+                />
+              )}
+              {(save || review || text.trim()) && (
+                <div className="saveControl">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!save}
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        if (detached && checked) {
+                          if (!(await ask("Replace remembered draft?", "This editor will replace the draft remembered on this device. Named briefs will stay.", "Replace draft"))) return;
+                          setDetached(false);
+                        }
+                        started.current = true;
+                        setSave(checked);
+                        if (!checked)
+                          writeDraft().catch(() =>
+                            setNotice("Storage unavailable"),
+                          );
+                      }}
+                    />{" "}
+                    Remember draft
+                  </label>
+                  {save && (
+                    <DraftStatus
+                      snapshot={snapshot}
+                      restored={typeof save === "object" ? save : undefined}
+                      notify={setNotice}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
             {editing || !review ? (
               <section id="start">
                 <div className="sheet">
                   <div className="intro">
+                    <RequestDrawing />
                     <h1>New <em>brief</em></h1>
                     <p>
-                      Turn a client message into a clear project brief.
+                      Freelancers, turn a client message into a project brief.
                     </p>
                   </div>
+                  <div className="guide">1. Paste &nbsp; · &nbsp; 2. Check &nbsp; · &nbsp; 3. Send questions</div>
+                  {progress}
                   <form
+                    autoComplete="off"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      void submit();
+                      if (canResume) navigateTo(1);
+                      else void submit();
                     }}
                   >
                     <div className="line">
@@ -389,24 +584,30 @@ export default function Workspace() {
                       </button>
                     </div>
                     <textarea
+                      autoComplete="off"
                       id="request"
                       ref={request}
                       onKeyDown={(e) => {
                         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                           e.preventDefault();
-                          void submit();
+                          if (canResume) navigateTo(1);
+                          else void submit();
                         }
                       }}
                       disabled={busy}
-                      aria-invalid={text.length > 10000}
+                      aria-invalid={!!invalid || text.length > 10000}
                       required
                       value={text}
                       onChange={(e) => {
                         started.current = true;
+                        setInvalid("");
                         setText(e.target.value);
                       }}
                       placeholder="Paste a client email or message here…"
                     />
+                    {offline && <p role="status">You’re offline. Local review still works while this page is open.</p>}
+                    {invalid && <p className="validation" role="alert">{invalid}</p>}
+                    {!text.trim() && !invalid && <small>Paste a client request in English, such as “Need a portfolio site”.</small>}
                     {text.length > 10000 && (
                       <p className="validation" role="alert">
                         Shorten your request by {text.length - 10000} character
@@ -443,15 +644,32 @@ export default function Workspace() {
                         className="primary"
                         disabled={busy || !text.trim() || text.length > 10000}
                       >
-                        {busy ? "Checking…" : "Review request"}
+                        {busy ? "Checking…" : canResume ? "Next" : (
+                          "Review request"
+                        )}
                         <ArrowRight />
                       </button>
                     </div>
+                    {paused !== undefined && canResume && (
+                      <button type="button" disabled={busy} onClick={() => {
+                        setText(paused);
+                        setInvalid("");
+                        setPaused(undefined);
+                        request.current?.focus();
+                      }}>Restore edited request</button>
+                    )}
+                    {canResume && (
+                      <button type="button" disabled={busy} onClick={() => void submit()}>
+                        Review request again
+                      </button>
+                    )}
                     {review && (
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => {
+                          if (!canResume) setPaused(text);
+                          setInvalid("");
                           setText(review.text);
                           setEditing(false);
                         }}
@@ -463,63 +681,30 @@ export default function Workspace() {
                   <div className="privacy">
                     <LockKeyhole />
                     {ai
-                      ? "Google Gemini will receive your message. Remove private details first."
-                      : "Local review stays in your browser."}
+                      ? "Gemini sends the full request and matched phrases to Google. Remove private details first."
+                      : "Local review uses English rules in your browser. Nothing is sent to Google."}
                   </div>
-                  <section className="sample">
-                    <h2
-                      style={{
-                        fontSize: 15,
-                        fontWeight: 600,
-                        letterSpacing: 0,
-                      }}
-                    >
-                      <ScanText />
-                      Example review
-                    </h2>
-                    <div className="examplegrid">
-                      <blockquote>
-                        <Quote aria-hidden="true" />
-                        “Build a <mark>modern</mark> website quickly. We need a
-                        contact form but no online payments.”
-                      </blockquote>
-                      <div>
-                        <p>
-                          <b className="confirmed">
-                            <Check />
-                            Confirmed
-                          </b>
-                          Website and contact form
-                        </p>
-                        <p>
-                          <b className="unclear">
-                            <CircleAlert />
-                            Unclear
-                          </b>
-                          What does “modern” mean?
-                        </p>
-                        <p>
-                          <b className="missing">
-                            <CircleDashed />
-                            Missing
-                          </b>
-                          Who will write the copy?
-                        </p>
-                      </div>
-                    </div>
-                  </section>
+
                 </div>
               </section>
             ) : (
               <section id="work">
                 <div className="line">
-                  <h1 style={{ fontSize: 32 }}>Project review</h1>
+                  <h1 style={{ fontSize: 32 }}>{["Project review", "Project brief", "Client questions"][tab]}</h1>
                   <button onClick={() => setEditing(true)}>Edit request</button>
                 </div>
+                <div className="guide">
+                  {["Check each quote and add the tasks you agree to.", "Check the wording before copying or downloading your brief.", "Edit these questions and send them to your client."][tab]}
+                  {tab === 0 && <p>Confirmed means clearly stated. Unclear needs a decision. Missing means the client left a detail out. Excluded stays out of the work.</p>}
+                </div>
+                {progress}
                 <div className="columns">
-                  <section>
-                    <div className="paper" ref={source}>
-                      <small>CLIENT REQUEST</small>
+                  <section className="context">
+                    <div className="paper sourceCard" ref={source}>
+                      <button className="sourceToggle" aria-expanded={!collapsed} aria-controls="messageContent" onClick={() => setCollapsed(!collapsed)}>
+                        <MessageSquareText /> Client message <ChevronDown />
+                      </button>
+                      <div id="messageContent" hidden={collapsed}>
                       <div id="source">
                         {selected?.reply && review.text}
                         {selected?.reply && <b>Client reply</b>}
@@ -537,7 +722,7 @@ export default function Workspace() {
                       {!selected && (
                         <button
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
+                          onClick={async () => {
                             const selection = window.getSelection();
                             const node = document.getElementById("source");
                             if (
@@ -567,13 +752,13 @@ export default function Workspace() {
                               return setNotice(
                                 "Select a short, unique phrase outside existing or uncertain scope.",
                               );
-                            if (update(next)) {
+                            if (await update(next)) {
                               setTab(0);
-                              setNotice("Selection added for review.");
+                              setNotice("Added for review.");
                             }
                           }}
                         >
-                          Propose selected text
+                          Add a missed point
                         </button>
                       )}
                       {!!review.replies.length && (
@@ -596,10 +781,12 @@ export default function Workspace() {
                           ← Back to finding
                         </button>
                       )}
+                      </div>
                     </div>
-                    <div className="paper">
+                    <div className="paper replyCard">
                       <label htmlFor="reply">Client reply</label>
                       <textarea
+                        autoComplete="off"
                         id="reply"
                         value={reply}
                         aria-invalid={reply.length > 10000}
@@ -643,9 +830,9 @@ export default function Workspace() {
                           )}
                           <div className="line">
                             <button
-                              onClick={() => {
+                              onClick={async () => {
                                 const next = acceptPatch(review, row, reply);
-                                if (next !== review && update(next)) {
+                                if (next !== review && await update(next)) {
                                   setPrevious({
                                     before: review,
                                     targets: row.targets,
@@ -683,8 +870,8 @@ export default function Workspace() {
                       ))}
                       {previous && (
                         <button
-                          onClick={() => {
-                            if (!update(undoReply(review, previous))) return;
+                          onClick={async () => {
+                            if (!await update(undoReply(review, previous))) return;
                             setPrevious(undefined);
                             setSelected(undefined);
                             setChanges([]);
@@ -695,25 +882,16 @@ export default function Workspace() {
                       )}
                     </div>
                   </section>
-                  <section>
-                    <div className="tabs">
-                      {tabs.map((name, i) => (
-                        <button
-                          key={name}
-                          className={tab === i ? "active" : ""}
-                          aria-pressed={tab === i}
-                          onClick={() => setTab(i)}
-                        >
-                          {name}
-                        </button>
-                      ))}
-                    </div>
+                  <section className="results" key={tab}>
                     {tab === 0 ? (
                       <Findings
+                        notify={setNotice}
+                        ask={ask}
                         review={review}
                         update={update}
                         selected={selected}
                         trace={(d, button) => {
+                          setCollapsed(false);
                           origin.current = button;
                           setSelected(d);
                           requestAnimationFrame(() => {
@@ -733,19 +911,33 @@ export default function Workspace() {
                           value={value}
                           setText={editOutput}
                         />
+                        {tab === 1 && !editBrief && <DocumentView value={value} edit={startEdit} />}
+                        {tab === 2 && value.trim() && <p className="salutation">{greeting}</p>}
                         <textarea
+                          hidden={tab === 1 && !editBrief}
+                          onCopy={e => {
+                            const el = e.currentTarget;
+                            if (tab === 2 && el.selectionStart === 0 && el.selectionEnd === value.length) {
+                              e.preventDefault();
+                              e.clipboardData.setData("text/plain", exported);
+                            }
+                          }}
                           ref={draft}
+                          autoComplete="off"
                           id="draft"
                           aria-label="Editable output"
                           value={value}
                           onChange={(e) => editOutput(e.target.value)}
                         />
-                        <div className="line">
+                        {tab === 2 && value.trim() && <p className="salutation">{closing}</p>}
+                        <div className="line actions">
+                          {tab === 1 && editBrief && <button className="primary" onClick={() => setEditBrief(false)}>Done editing</button>}
                           <button
-                            onClick={() => {
-                              if (confirm("Restore generated text?")) {
+                            onClick={async () => {
+                              if (await ask("Restore suggested text?", "This replaces your edits to the " + (tab === 1 ? "brief" : "questions") + " with the latest generated text.", "Restore text")) {
                                 const edits = { ...review.edits };
                                 delete edits[tab];
+                                setNotice("Suggested text restored.");
                                 setChanges([]);
                                 setReview({
                                   ...review,
@@ -757,81 +949,28 @@ export default function Workspace() {
                           >
                             Restore suggested text
                           </button>
-                          <button
-                            disabled={!value.trim()}
-                            onClick={() => {
-                              const link = document.createElement("a");
-                              link.href = URL.createObjectURL(
-                                new Blob([value], {
-                                  type: "text/plain;charset=utf-8",
-                                }),
-                              );
-                              link.download =
-                                "BriefReady-" + tabs[tab] + ".txt";
-                              link.click();
-                              setTimeout(
-                                () => URL.revokeObjectURL(link.href),
-                                1000,
-                              );
-                            }}
-                          >
-                            Save .txt
-                          </button>
-                          <button
-                            disabled={!value.trim()}
-                            onClick={() => window.print()}
-                          >
-                            Print / Save PDF
-                          </button>
-                          <button
-                            disabled={!value.trim()}
-                            className="primary"
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(value);
-                                setNotice("Copied");
-                              } catch {
-                                draft.current?.focus();
-                                draft.current?.select();
-                                setNotice("Text selected. Use Copy.");
-                              }
-                            }}
-                          >
-                            Copy {tabs[tab].toLowerCase()}
-                          </button>
                         </div>
+                        <ShareExport
+                          value={exported}
+                          brief={tab === 1}
+                          notify={setNotice}
+                          copy={copyOutput}
+                          copied={copied}
+                        />
                       </div>
                     )}
                   </section>
                 </div>
               </section>
             )}
-            <footer>
-              {review && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={save}
-                    onChange={(e) => {
-                      hydrated.current = undefined;
-                      setSave(e.target.checked);
-                      if (!e.target.checked)
-                        writeDraft().catch(() =>
-                          setNotice("Storage unavailable"),
-                        );
-                    }}
-                  />{" "}
-                  Remember draft
-                </label>
-              )}
-            </footer>
+
           </main>
         </div>
       </div>
       {!editing && value.trim() && (
         <section className="printDocument">
           <div>BriefReady · {tab === 1 ? "Project brief" : "Client questions"}</div>
-          <pre>{value}</pre>
+          <pre>{exported}</pre>
         </section>
       )}
       <div id="notice" role="status">

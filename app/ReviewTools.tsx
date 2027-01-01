@@ -1,3 +1,4 @@
+import { dateValues } from "../dist/review";
 import { useState, type RefObject } from "react";
 import {
   ArrowUp,
@@ -10,7 +11,7 @@ import {
   Link2,
 } from "lucide-react";
 import {
-  change,
+  change, actionable, addConfirmed, undoConfirmed, clashes, dateGroup, dateQuestion, questionCount,
   chooseDeadline,
   mentionsExcluded,
   questions,
@@ -20,29 +21,73 @@ import {
   type Decision,
 } from "./decisions";
 
-type Props = { review: Review; update: (review: Review) => boolean };
+type Props = { review: Review; update: (review: Review) => Promise<boolean> };
 export function Findings({
   review: r,
   update,
+  notify,
+  ask,
   trace,
   selected,
 }: Props & {
+  notify: (message: string) => void;
+  ask: (title: string, description: string, action: string) => Promise<boolean>;
   trace: (d: Decision, button: HTMLButtonElement) => void;
   selected?: Decision;
 }) {
   const [edit, setEdit] = useState("");
   const [text, setText] = useState("");
-  const rows = [...r.rows, ...r.exclusions];
+  const pending = r.rows.some(d => !d.suggested && actionable(r,d) && !r.approved.includes(d.id));
+  const groups = [
+    {title: "Gemini suggestions", rows: r.rows.filter(d => d.suggested && !r.approved.includes(d.id))},
+    {title: "Confirmed", rows: r.rows.filter(d => d.status === "Confirmed" && (!d.suggested || r.approved.includes(d.id)))},
+    {title: "Needs answer", rows: r.rows.filter(d => d.status === "Missing" || d.status === "Unclear")},
+    {title: "Excluded", rows: r.exclusions},
+  ];
   return (
     <div id="findings">
       <div className="summary">
-        <ListChecks /> {tasks(r).length} included <span>·</span>{" "}
-        {questions(r).length} open questions
+        <ListChecks /> {tasks(r).length} included <span>·</span> {questionCount(r)}
       </div>
-      {["Confirmed", "Unclear", "Missing", "Excluded"].map((status) =>
-        rows
-          .filter((d) => d.status === status)
-          .map((d) => {
+      <div className="bulk actions">
+        <button className="primary" disabled={!pending} onClick={async () => {
+          const next = addConfirmed(r);
+          if (await update(next)) notify("Added " + next.bulkAdded?.length + " to the checklist.");
+        }}>Add all confirmed</button>
+        {!!r.bulkAdded?.length && <button onClick={async () => {
+          if (await update(undoConfirmed(r))) notify("Undid the last group of additions.");
+        }}><Undo2 /> Undo</button>}
+      </div>
+      {groups.map(({title, rows}) => rows.length > 0 && (
+        <div key={title} className="resultGroup">
+          <h2>{title}</h2>
+          {rows.map((d) => {
+            const status = d.status;
+            const dates = status === "Unclear" ? clashes(r, dateGroup(d)) : [];
+            if (dates.length > 1) {
+              if (dates[0] !== d) return null;
+              return (
+                <article key={d.id} className="dateChoices">
+                  <div><b className="unclear">Clashing dates</b><small>{d.category}</small></div>
+                  <div>
+                    <p>{dateQuestion(dates)}</p>
+                    <div className="actions">
+                      {dates.map(row => {
+                        const value = dateValues(row.quote)[0];
+                        return <button key={row.id} disabled={!value || row.duplicate} onClick={async () => {
+                          if (await ask("Choose this date?", "Use " + value + " in the brief instead of the other proposed dates?", "Choose date"))
+                            await update(chooseDeadline(r, row));
+                        }}>Use {value}</button>;
+                      })}
+                    </div>
+                    {[...dates, ...rows.filter(row => row.key === "date" && !dates.includes(row) && dateGroup(d) === "deadline")].map(row =>
+                      <button className="quote" key={row.id} onClick={e => trace(row,e.currentTarget)}>
+                        “{row.quote}” <Link2 />{row.corroborated && <small>Gemini match</small>}
+                      </button>)}
+                  </div>
+                </article>
+              );
+            }
             const included = r.approved.includes(d.id),
               rejected = r.rejected.includes(d.id);
             const task = d.key === "task" && status === "Confirmed";
@@ -52,8 +97,9 @@ export function Findings({
                 className={selected?.id === d.id ? "traced" : ""}
               >
                 <div>
-                  <b className={status.toLowerCase()}>{status}</b>
+                  <b className={status.toLowerCase()}>{d.suggested && !included ? "Check quote" : status}</b>
                   <small>{d.category}</small>
+                  {d.suggested && <small>{included ? "Approved Gemini suggestion" : "Gemini · Add individually if agreed"}</small>}
                   {d.corroborated && <small>Gemini match</small>}
                 </div>
                 <div>
@@ -72,28 +118,6 @@ export function Findings({
                         “{d.quote}” <Link2 />
                       </button>
                     ))}
-                  {d.key === "date" &&
-                    d.message.startsWith("Conflicting") &&
-                    !d.duplicate &&
-                    r.rows.filter(
-                      (row) =>
-                        row.key === "date" &&
-                        row.message.startsWith("Conflicting"),
-                    ).length > 1 && (
-                      <button
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Use this deadline instead of the other dates? " +
-                                d.quote,
-                            )
-                          )
-                            update(chooseDeadline(r, d));
-                        }}
-                      >
-                        Use this deadline
-                      </button>
-                    )}
                   {task &&
                     (edit === d.id ? (
                       <div className="amend">
@@ -116,8 +140,8 @@ export function Findings({
                         <div className="actions">
                           <button
                             disabled={!text.trim() || mentionsExcluded(r, text)}
-                            onClick={() => {
-                              if (update(change(r, d, "amend", text)))
+                            onClick={async () => {
+                              if (await update(change(r, d, "amend", text)))
                                 setEdit("");
                             }}
                           >
@@ -143,15 +167,15 @@ export function Findings({
                               <button
                                 className="approve"
                                 aria-pressed={included}
-                                onClick={() =>
-                                  update(
+                                onClick={async () => {
+                                  if (await update(
                                     change(
                                       r,
                                       d,
                                       included ? "remove" : "approve",
                                     ),
-                                  )
-                                }
+                                  ) && !included) notify("Added to checklist.");
+                                }}
                               >
                                 {included ? (
                                   <>
@@ -182,8 +206,9 @@ export function Findings({
                 </div>
               </article>
             );
-          }),
-      )}
+          })}
+        </div>
+      ))}
     </div>
   );
 }
@@ -243,12 +268,12 @@ export function OutputTools({
             ))}
           </>
         ) : (
-          <p>Add agreed tasks in Review to build your checklist.</p>
+          <p className="empty"><ListChecks /> Add confirmed tasks in Review to build your checklist.</p>
         )
       ) : (
         <>
           <div className="line">
-            <strong>Questions for the client</strong>
+            <strong>Client questions · {questionCount(r)}</strong>
             {total > 5 && (
               <button onClick={() => update({ ...r, expanded: !r.expanded })}>
                 {r.expanded ? "Show first 5" : "Show all " + total}
@@ -266,7 +291,7 @@ export function OutputTools({
               </button>
             </div>
           ) : (
-            <p>No open questions.</p>
+            <p className="empty"><Check /> All clear. Add a question below if you need one.</p>
           )}
         </>
       )}

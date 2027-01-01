@@ -6,6 +6,7 @@ export interface Finding {
   start?: number;
   end?: number;
   target?: string;
+  suggested?: boolean;
   corroborated?: boolean;
   duplicate?: boolean;
   reply?: boolean;
@@ -18,3 +19,7 @@ export function mergeDraftEdits(
   before: Finding[],
   after: Finding[],
 ): Record<number, string>;
+
+export function dateValues(text: string): string[];
+
+export function requestError(text: string, rows: Finding[]): string;

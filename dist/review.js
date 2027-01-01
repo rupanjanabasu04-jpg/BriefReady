@@ -1,3 +1,6 @@
+function dateValues(text) {
+  return text.match(/\b(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*(?:\s+\d{4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d{1,2}|\d{4}-\d\d-\d\d)\b/gi) || [];
+}
 const prompts = {
   date: "Which date should we plan to launch on?",
   pages: "How many pages do you need, and what should they cover?",
@@ -7,6 +10,41 @@ const prompts = {
   done: "What will you check before signing off?",
   scope: "What should we deliver?",
 };
+function hasRequestIntent(text) {
+  return /\b(?:need|want|draw|craft|illustrate|design|build|develop|create|make|produce|animate|prepare|write|draft|edit|deliver|record|compose|redesign|model|render|photograph|translate|looking for|commission)\s+(?:(?:a|an|the|my|our|me|us|some)\s+)*[a-z]{2}/i.test(text);
+}
+function requestError(text, rows) {
+  const example = "Try “Need a portfolio site”.";
+  if (!text.trim()) return "Paste a client request first. " + example;
+  if (text.length > 10000) return "Shorten your request to 10,000 characters.";
+  const letters = text.match(/\p{L}/gu) || [];
+  if (letters.filter(c => !/\p{Script=Latin}/u.test(c)).length > letters.length / 3 ||
+      /\b(necesito|quiero|necesitamos|besoin de|je voudrais|preciso de|ich brauche|vorrei|mujhe|chahiye)\b/i.test(text))
+    return "Review supports English only. Please paste an English version. " + example;
+  if (rows.some(r => r.key === "task") || hasRequestIntent(text) ||
+      rows.some(r => r.key === "condition" && /\b(add|include|site|website|logo|app|poster|video|presentation|posts?|writing|ordering)\b/i.test(r.quote))) return "";
+  return "This doesn’t look like a project request. " + example;
+}
+// Match longer phrases first, so "portfolio site" consumes both nouns.
+const amount = /(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) )?/;
+const assets = [
+  /posters?|banners?|logos?(?: concepts?)?/,
+  /posts? (?:for|on) (?:social media|instagram|facebook|linkedin|twitter|tiktok)/,
+  /(?:social(?: media)?|instagram|facebook|linkedin|twitter|tiktok|youtube) (?:posts?|stories|reels?|carousels?|shorts?)/,
+  /(?:\d+[ -]slides? )?(?:(?:powerpoint|ppt|sales|business) )?(?:presentations?|slide decks?|slides|ppt|pitch decks?)/,
+  /blog posts?|articles?|promotional videos?|videos?(?: editing)?|reels?|copywriting|(?:content|blog|article|creative) writing|writing|scripts?|captions?/,
+];
+const groups = [
+  /(?:portfolio|business|personal) (?:web ?site|site)|(?:ios|android|desktop|mobile|web) apps?/,
+  /web ?sites?|sites?|apps?|e-commerce store|online store|product page|menu page|menu|prices|online ordering|opening hours|term dates/,
+  /(?:landing|pricing|home|contact|about) page|contact form|svg files?|dashboard|newsletter|booking system|booking form/,
+  /payment gateway|payment integration|registration form|checkout|online payments|blog|portfolio|wireframes?|brochure|catalogue|flyer/,
+  /search bar|login|shopping cart|sign-up form|business card|packaging design/,
+];
+const alternatives = patterns => patterns.map(p => p.source).join("|");
+const deliverables = new RegExp(
+  "\\b(?:" + amount.source + "(?:" + alternatives(assets) + ")|" + alternatives(groups) + ")\\b", "gi"
+);
 function analyze(text) {
   const rows = [];
   const add = (status, key, quote, message = quote) => {
@@ -28,7 +66,8 @@ function analyze(text) {
       /\b(if|unless|provided that|subject to|when approved|depending on|pending approval|possibly|may want|optional|might|maybe|perhaps|only after|consider|later|could we|not sure|undecided|thinking of|could add)\b/i.test(
         sentence,
       );
-    if (guarded || sentence.trim().endsWith("?")) {
+    const politeRequest = /^\s*(?:can|could|would) you (?:please )?(?:make|design|build|create|edit|write|draft|prepare|develop|produce)\b/i.test(sentence);
+    if (guarded || (sentence.trim().endsWith("?") && !politeRequest)) {
       const q = sentence.trim();
       add(
         "Unclear",
@@ -43,17 +82,19 @@ function analyze(text) {
       continue;
     }
     const segments = sentence.split(
-      /\bbut\b|\band\s+(?=(?:no|exclude|without|we|you|launch|review|publish|deploy|deliver|send|go live)\b)|,\s+(?=(?:we|you|no|do not|exclude|launch|review|include|add|build|deliver)\b)/i,
+      /\bbut\b|\band\s+(?=(?:edit|write|draft|create|design|make|no|exclude|without|we|you|launch|review|publish|deploy|deliver|send|go live)\b)|,\s+(?=(?:we|you|no|do not|exclude|launch|review|include|add|build|deliver)\b)/i,
     );
     // Keep a requested deliverable separate from an inline exclusion.
     // Leave negated instructions and the special prices clause intact.
     const clauses = segments.flatMap((part) => {
-      if (!/^\s*(?:please\s+)?(?:build|make|design|create|add|develop|redesign|we need|i need|we want|i want)\b/i.test(part))
+      if (!/^\s*(?:please\s+)?(?:build|make|design|create|add|develop|redesign|need|want|we need|i need|we want|i want)\b/i.test(part))
         return [part];
       return part.split(/\s+(?=without\b|excluding\b|except for\b)/i);
     });
     for (const part of clauses) {
       const q = part.trim();
+      if (/^(?:(?:hello|hi|hey|dear)(?: [a-z]+){0,3}|thanks(?: a lot)?|thank you|regards|best regards)[,]?$/i.test(q) &&
+          !hasRequestIntent(q) && !/\b(logo|website|site|app|poster|slides|presentation|video|posts?)\b/i.test(q)) continue;
       if (
         /\b(already (?:have|has|own|built)|existing (?:website|site|logo)|have (?:a |an )?.* already|current website is)\b/i.test(
           q,
@@ -82,7 +123,7 @@ function analyze(text) {
         continue;
       }
 
-      if (!q || /^(actually|also|please|hi|hello)$/i.test(q)) continue;
+      if (!q || /^(actually|also|please|hi|hey|hello)( there| team| everyone)?[,]?$/i.test(q)) continue;
       if (
         /\b(no|without|except for|exclude[ds]?|excluding|never|not|don['’]t|won['’]t|isn['’]t|out of scope|skip|avoid|omit|remove)\b/i.test(
           q,
@@ -92,17 +133,14 @@ function analyze(text) {
         continue;
       }
       for (const match of q.matchAll(
-        /\b(modern|simple|quickly|soon|asap|clean|beautiful|fast|urgent|nice|professional)\b/gi,
+        /\b(cool|modern|simple|quickly|soon|asap|clean|beautiful|fast|urgent|nice|professional)\b/gi,
       )) {
         const key = /quick|soon|asap|fast|urgent/i.test(match[0])
           ? "date"
           : "style";
         add("Unclear", key, match[0], prompts[key]);
       }
-      const datesInClause =
-        q.match(
-          /\b(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*(?:\s+\d{4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d{1,2}|\d{4}-\d\d-\d\d)\b/gi,
-        ) || [];
+      const datesInClause = dateValues(q);
       const date = datesInClause.length > 0;
       if (date) {
         for (const value of datesInClause)
@@ -132,6 +170,10 @@ function analyze(text) {
         )
       )
         add("Unclear", "date", q, prompts.date);
+      if (/^(?:we|i|the client)(?:['’]ll| will| can)?\s+(?:send|provide|supply|share)\b.*\blogos?\b/i.test(q)) {
+        add("Confirmed", "images", q);
+        continue;
+      }
       if (
         /^(?:please\s+)?(?:you\s+(?:will\s+|should\s+)?|you’ll\s+|your team (?:will )?)?(?:write|create|source|prepare|supply|provide|send)\b/i.test(
           q,
@@ -159,27 +201,37 @@ function analyze(text) {
         add("Confirmed", "constraint", q);
         continue;
       }
+      // Keep the action and its object together for editing and writing jobs.
+      if (/^(?:please )?(?:edit|trim|cut|caption|subtitle|write|draft|proofread|rewrite|compose|polish|translate)\b.+\b(?:videos?|footage|clips?|reels?|shorts?|blogs?|posts?|articles?|essays?|reports?|stories|story|scripts?|captions?|emails?|newsletters?|descriptions?|proposals?|resumes?|speeches|press releases?|letters?)\b/i.test(q)
+          && !/\band (?:create|design|build|make|write|edit)\b/i.test(q)) {
+        add("Confirmed", "task", q);
+        continue;
+      }
       const page = q.match(
         /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)[ -]pages?\b/i,
       );
-      if (page && !/site/i.test(q) && /build|design|create|make/i.test(q))
+      if (page && !/site|poster|presentation|brochure|report|flyer|catalogue|menu|slides/i.test(q) && /build|design|create|make/i.test(q))
         add("Confirmed", "task", page[0]);
       if (page) add("Confirmed", "pages", page[0]);
-      const items =
-        q.match(
-          /\b(?:website|web site|site|web app|e-commerce store|online store|product page|menu page|menu|prices|online ordering|opening hours|term dates|(?:landing|pricing|home|contact|about) page|contact form|(?:\d+|one|two|three|four|five) logo concepts|logos?|svg files?|mobile app|app|dashboard|newsletter|booking system|booking form|payment gateway|payment integration|registration form|checkout|online payments|blog|portfolio|wireframes?|brochure|poster|catalogue|flyer|search bar|login|shopping cart|sign-up form|business card|pitch deck|social media posts?|video editing|promotional video|packaging design)\b/gi,
-        ) || [];
-      if (items.some((i) => /site|page|online store|e-commerce store/i.test(i))) web = true;
+      // A logo for a website is one asset. Its destination isn't a second job.
+      const work = q.replace(/\s+for (?:my |our |the |a |an )?(?:web ?site|site|app|mobile app|blog|presentation|video)\b.*$/i,
+        (tail, offset) => /\b(logos?|posters?|apps?|banners?|posts?|videos?|slides?|illustrations?|icons?|graphics?)\b/i.test(q.slice(0,offset)) ? "" : tail);
+      const items = work.match(deliverables) || [];
+      if (items.some((i) => /\b(?:web ?sites?|sites?|online store|e-commerce store)\b/i.test(i))) web = true;
       for (const item of items) add("Confirmed", "task", item);
       if (
+        hasRequestIntent(q) &&
         !items.length &&
         !page &&
         !date &&
         !rows.some((r) => r.quote && q.includes(r.quote))
       )
-        add("Unclear", "other", q, "What should we deliver for this part?");
+        add("Unclear", "other", q, "What should we deliver for “" + q + "”?");
     }
   }
+  // Replies can be just a date, a page count or an ownership statement.
+  if (!dates.length && !rows.some(r => r.key !== "other") &&
+      !hasRequestIntent(text)) return [];
   for (const d of dates) {
     const conflict = dates.some(
       (other) => other.stage === d.stage && other.value !== d.value,
@@ -187,7 +239,7 @@ function analyze(text) {
     add(
       conflict ? "Unclear" : "Confirmed",
       d.key,
-      d.q,
+      conflict && dateValues(d.q).length > 1 ? d.value : d.q,
       conflict ? "Conflicting dates. Which one applies?" : d.q,
     );
   }
@@ -211,11 +263,15 @@ function analyze(text) {
     ...(web ? ["pages", ...(builderCopy ? [] : ["copy"])] : []),
     "done",
   ];
-  if (!rows.some((r) => r.key === "task" && r.status === "Confirmed"))
+  if (!rows.some((r) => ["task","condition","other"].includes(r.key)))
     required.unshift("scope");
   for (const key of required)
     if (!rows.some((r) => r.key === key && r.status !== "Excluded"))
       add("Missing", key, "", prompts[key]);
+  if (dates.some(d => d.stage === "date")) {
+    for (let i = rows.length - 1; i >= 0; i--)
+      if (rows[i].key === "date" && rows[i].message === prompts.date && /^(quickly|soon|asap|fast|urgent)$/i.test(rows[i].quote)) rows.splice(i, 1);
+  }
   if (!web) {
     for (const row of rows) {
       if (row.key === "date" && row.message === prompts.date)
@@ -360,4 +416,4 @@ function mergeDraftEdits(edits, before, after) {
   return result;
 }
 if (typeof module !== "undefined")
-  Object.assign(module.exports, { replyChanges, mergeDraftEdits });
+  Object.assign(module.exports, { replyChanges, mergeDraftEdits, dateValues, requestError });

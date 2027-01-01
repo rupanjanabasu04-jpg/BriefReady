@@ -59,7 +59,7 @@ test("check responsive widths, review and undo", async ({ page }) => {
   await expect(page.locator("#draft")).toHaveValue(/Who will supply/);
   await expect(page.locator("#draft")).not.toHaveValue(/Which date/);
   await click(/Undo last approval/);
-  await expect(page.locator("#draft")).toHaveValue(/Which date/);
+  await expect(page.locator("#draft")).toHaveValue(/You mentioned 10 March and 1 March/);
 });
 test("approve, edit, reject, recover and copy exact checklist and questions", async ({
   page,
@@ -120,11 +120,12 @@ test("approve, edit, reject, recover and copy exact checklist and questions", as
       await expect(draft).toHaveValue(/^1\. Should/);
     }
     const text = (await draft.inputValue()) + "\n\nEdited ✎\nLine two";
+    if (tab === "brief") await button("Edit").click();
     await draft.fill(text);
     await button("Copy " + tab).click();
     await expect
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-      .toBe(text);
+      .toBe(tab === "brief" ? text : "Hi, before I start, could you confirm these?\n\n" + text + "\n\nThank you");
   }
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", {

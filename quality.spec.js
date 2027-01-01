@@ -68,13 +68,13 @@ test("guest example, reset and fresh non-web request", async ({
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin,
   });
-  page.on("dialog", (d) => d.accept());
   const click = (name) => page.getByRole("button", { name }).click();
   await click(/Try an example/);
   await click(/^Review request$/);
   await click(/“contact form”/);
   await expect(page.locator("#source mark")).toHaveText("contact form");
   await click(/^New brief$/);
+  await page.getByRole("dialog").getByRole("button", { name: "Clear editor" }).click();
   await expect(page.locator("#request")).toHaveValue("");
   await page
     .locator("#request")
@@ -91,5 +91,6 @@ test("guest example, reset and fresh non-web request", async ({
     .toContain("Harbour Books poster");
   await expect(page.locator("#draft")).not.toHaveValue(/How many pages/);
   await click(/^New brief$/);
+  await page.getByRole("dialog").getByRole("button", { name: "Clear editor" }).click();
   await expect(page.locator("#request")).toHaveValue("");
 });
