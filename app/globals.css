@@ -1277,3 +1277,39 @@ footer:has(.saveControl) {
   .journey { padding-inline: 4px; }
   .stepActions { padding-inline: 6px; }
 }
+
+.sharePanel {
+  min-width: 0;
+  margin: 18px 0 0;
+  padding: 0 14px 14px;
+  background: linear-gradient(120deg,#fffafde6,#f9eaf488);
+  border: 1px solid #e8cfdf;
+  border-radius: 18px;
+  backdrop-filter: blur(14px);
+  color: #652144;
+}
+.sharePanel legend, #work .sharePanel button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sharePanel legend { padding: 0 6px; font-weight: 650; }
+.sharePanel p { margin: 6px 0 12px; font-size: 13px; color: #69465b; }
+.sharePanel > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,132px),1fr));
+  gap: 8px;
+}
+#work .sharePanel button {
+  justify-content: center;
+  text-align: center;
+  min-height: 44px;
+  padding: 8px;
+  font-weight: 600;
+}
+#work .sharePanel button:not(.primary) {
+  border: 1px solid #ebd6e2;
+  background: #ffffffde;
+}
+#work .sharePanel button:not(.primary):hover:enabled { background: #f6e2ef; }
+#notice { pointer-events: none; }

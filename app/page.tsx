@@ -33,6 +33,7 @@ import {
 } from "./patches";
 import { analyze } from "../dist/review";
 import { BriefAutosave, DraftStatus } from "./Autosave";
+import ShareExport from "./ShareExport";
 import MyBriefs from "./MyBriefs";
 import type { Brief, Snapshot } from "./briefs";
 import { readDraft, writeDraft, type Review } from "./drafts";
@@ -820,49 +821,16 @@ export default function Workspace() {
                           >
                             Restore suggested text
                           </button>
-                          <button
-                            disabled={!value.trim()}
-                            onClick={() => {
-                              const link = document.createElement("a");
-                              link.href = URL.createObjectURL(
-                                new Blob([value], {
-                                  type: "text/plain;charset=utf-8",
-                                }),
-                              );
-                              link.download =
-                                "BriefReady-" + tabs[tab] + ".txt";
-                              link.click();
-                              setTimeout(
-                                () => URL.revokeObjectURL(link.href),
-                                1000,
-                              );
-                            }}
-                          >
-                            Save .txt
-                          </button>
-                          <button
-                            disabled={!value.trim()}
-                            onClick={() => window.print()}
-                          >
-                            Print / Save PDF
-                          </button>
-                          <button
-                            disabled={!value.trim()}
-                            className="primary"
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(value);
-                                setNotice("Copied");
-                              } catch {
-                                draft.current?.focus();
-                                draft.current?.select();
-                                setNotice("Text selected. Use Copy.");
-                              }
-                            }}
-                          >
-                            Copy {tabs[tab].toLowerCase()}
-                          </button>
                         </div>
+                        <ShareExport
+                          value={value}
+                          brief={tab === 1}
+                          notify={setNotice}
+                          select={() => {
+                            draft.current?.focus();
+                            draft.current?.select();
+                          }}
+                        />
                       </div>
                     )}
                   </section>
