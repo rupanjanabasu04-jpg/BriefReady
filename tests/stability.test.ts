@@ -358,3 +358,12 @@ it("does not match app inside an unrelated exclusion", () => {
     tasks(agreed("Make an app. No Apple branding.")).map((d) => d.quote),
   ).toEqual(["app"]);
 });
+
+it.each([
+  ["Edit two clips by 4 June", "Edit two clips", "4 June"],
+  ["Write a blog post by 3 June", "Write a blog post", "3 June"],
+])("separates both action and deadline quotes in %s", (text, task, date) => {
+  const { rows } = review(text);
+  expect(rows.find(row => row.key === "task")?.quote).toBe(task);
+  expect(rows.find(row => row.key === "date")?.quote).toBe(date);
+});

@@ -266,7 +266,15 @@ function analyze(text) {
     const conflict = dates.some(
       (other) => other.stage === d.stage && other.value !== d.value,
     );
-    const evidence = (conflict && dateValues(d.q).length > 1) || (d.key==="date" && (d.q.match(deliverables) || /budget|[$₹£€]|pages?|revisions?/i.test(d.q))) ? d.value : d.q;
+    // Writing and editing phrases can be tasks even without a noun in deliverables.
+    const hasSeparateTask = rows.some(row =>
+      row.key === "task" && d.q.startsWith(row.quote) &&
+      /^\s+(?:by|before|within)\b/i.test(d.q.slice(row.quote.length)),
+    );
+    const dateOnly = (conflict && dateValues(d.q).length > 1) ||
+      (d.key === "date" && (hasSeparateTask || d.q.match(deliverables) ||
+        /budget|[$₹£€]|pages?|revisions?/i.test(d.q)));
+    const evidence = dateOnly ? d.value : d.q;
     add(
       conflict ? "Unclear" : "Confirmed",
       d.key,
