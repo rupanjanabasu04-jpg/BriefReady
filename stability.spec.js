@@ -36,6 +36,12 @@ test("context help on keyboard, pointer, disabled controls and dialogs", async (
   await input.fill("Build a website");
   await input.focus();
   await page.keyboard.press("Tab");
+  const gemini = page.getByRole("checkbox", { name: "Use Gemini" });
+  if (await gemini.isVisible()) {
+    await expect(gemini).toBeFocused();
+    await expect(gemini).not.toBeChecked();
+    await page.keyboard.press("Tab");
+  }
   await expect(review).toBeFocused();
   await expect(review).toHaveAccessibleDescription(/Find tasks/);
   await capture(page, "Tooltip");
