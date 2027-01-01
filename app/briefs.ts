@@ -79,3 +79,9 @@ export function saveBrief(
   storage.setItem(key, raw);
   return { ...value, key, raw };
 }
+
+// Restore the exact saved version without overwriting a newer copy.
+export function restoreBrief(storage: Storage, item: Brief) {
+  if (storage.getItem(item.key) !== null) throw new Error("STALE_BRIEF");
+  storage.setItem(item.key, item.raw);
+}

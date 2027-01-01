@@ -1,10 +1,11 @@
 import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { FolderOpen, Pencil, Trash2, X } from "lucide-react";
+import { FolderOpen, Pencil, Trash2, Undo2, X } from "lucide-react";
 import {
   checkVersion,
   listBriefs,
   saveBrief,
+  restoreBrief,
   type Brief,
   type Snapshot,
 } from "./briefs";
@@ -26,6 +27,7 @@ export default function MyBriefs({
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Brief[]>([]);
+  const [deleted, setDeleted] = useState<Brief[]>([]);
   const [action, setAction] = useState<Action>();
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
@@ -64,6 +66,19 @@ export default function MyBriefs({
       refresh();
     }
   }
+  function undo(item: Brief) {
+    try {
+      restoreBrief(localStorage, item);
+      setDeleted(list => list.filter(entry => entry.key !== item.key));
+      setQuery("");
+      setMessage("Restored “" + item.name + "”. Your editor is unchanged.");
+    } catch (error) {
+      setMessage(error instanceof Error && error.message === "STALE_BRIEF"
+        ? "Another copy already exists. Nothing was overwritten."
+        : "Could not restore this brief. Check storage and retry before reloading.");
+    }
+    refresh();
+  }
   function apply(update = false) {
     try {
       if (action) {
@@ -77,7 +92,8 @@ export default function MyBriefs({
         if (kind === "Delete") {
           localStorage.removeItem(item.key);
           if (current?.key === item.key) onCurrent(undefined);
-          setMessage("Brief deleted.");
+          setDeleted(list => [item, ...list]);
+          setMessage("Deleted “" + item.name + "”. Undo is available until reload.");
         } else {
           const renamed = saveBrief(localStorage, name, item, item);
           if (current?.raw === item.raw && current.key === item.key)
@@ -145,12 +161,13 @@ export default function MyBriefs({
               ) : (
                 <p>
                   {action.kind === "Delete"
-                    ? "This permanently removes the saved copy."
+                    ? "This removes the saved copy. You can undo it in My briefs until you reload or leave this page."
                     : "This replaces the editor contents. Save any changes first. Your remembered draft stays separate."}
                 </p>
               )}
               <div className="libraryLine">
                 <button
+                  autoFocus={action.kind !== "Rename"}
                   onClick={() => {
                     setAction(undefined);
                     setName("");
@@ -197,6 +214,14 @@ export default function MyBriefs({
                 </>
               )}
               <div role="status">{message}</div>
+              {deleted.map(item => (
+                <div className="libraryLine deletedBrief" key={item.key}>
+                  <span>Deleted “{item.name}”</span>
+                  <button aria-label={"Undo delete " + item.name} onClick={() => undo(item)}>
+                    <Undo2 aria-hidden />Undo
+                  </button>
+                </div>
+              ))}
               <input
                 type="search"
                 aria-label="Search briefs"

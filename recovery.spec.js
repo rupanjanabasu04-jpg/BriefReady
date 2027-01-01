@@ -107,7 +107,6 @@ test("28 malformed JSON, quota, missing configuration, timeout and retry", async
     route.fulfill({ json: { gemini: true } }),
   );
   await open(page);
-  page.on("dialog", (d) => d.accept());
   let attempt = 0;
   await page.route("**/api/review", async (route) => {
     const i = attempt++;
@@ -126,6 +125,7 @@ test("28 malformed JSON, quota, missing configuration, timeout and retry", async
     if (i) await page.getByRole("button", { name: "Edit request" }).click();
     await expect(page.locator("#request")).toHaveValue(legacy.text);
     await page.getByRole("button", { name: "Review request" }).click();
+    if (i) await page.getByRole("dialog").getByRole("button", { name: "Replace review" }).click();
     await expect(page.locator("#work")).toContainText("Gemini unavailable");
     if (!i)
       await page.getByRole("button", { name: "Add to checklist" }).click();
@@ -141,7 +141,6 @@ test("28 reset cancels pending review, offline local mode needs no request", asy
     route.fulfill({ json: { gemini: true } }),
   );
   await open(page);
-  page.on("dialog", (d) => d.accept());
   let requests = 0;
   await page.route("**/api/review", async (route) => {
     requests++;
@@ -154,6 +153,7 @@ test("28 reset cancels pending review, offline local mode needs no request", asy
   await page.locator("#request").press("Control+Enter");
   await pending;
   await page.getByRole("button", { name: "New brief", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Clear editor" }).click();
   await context.setOffline(true);
   await page.locator("#request").fill("Make a poster.");
   await page.locator("#request").press("Control+Enter");

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { listBriefs, saveBrief } from "../app/briefs";
+import { listBriefs, saveBrief, restoreBrief } from "../app/briefs";
 
 function store() {
   const map = new Map<string, string>();
@@ -50,4 +50,15 @@ test("failed saves leave the original intact", () => {
   };
   expect(() => saveBrief(storage, "New", data, old)).toThrow("full");
   expect(listBriefs(storage).items).toEqual([old]);
+});
+
+test("undo restores exact bytes and refuses to overwrite another version", () => {
+  const storage = store();
+  const item = saveBrief(storage, "Client", { ...data, reply: "Use five pages" });
+  storage.removeItem(item.key);
+  restoreBrief(storage, item);
+  expect(listBriefs(storage).items).toEqual([item]);
+  const newer = saveBrief(storage, "Newer", data, item);
+  expect(() => restoreBrief(storage, item)).toThrow("STALE_BRIEF");
+  expect(listBriefs(storage).items).toEqual([newer]);
 });

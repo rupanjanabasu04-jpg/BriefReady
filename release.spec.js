@@ -57,7 +57,6 @@ test("undoing copy ownership preserves a separately chosen deadline", async ({
   page,
 }) => {
   await open(page);
-  page.on("dialog", (d) => d.accept());
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
   await page
@@ -68,6 +67,7 @@ test("undoing copy ownership preserves a separately chosen deadline", async ({
   await click("Preview changes →");
   await click("Approve");
   await click("Use this deadline");
+  await page.getByRole("dialog").getByRole("button", { name: "Choose date" }).click();
   await click("Undo last approval");
   await click("Brief");
   await expect(page.locator("#draft")).toHaveValue(

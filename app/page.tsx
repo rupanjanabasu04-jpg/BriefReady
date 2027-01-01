@@ -34,6 +34,7 @@ import {
 import { analyze } from "../dist/review";
 import { BriefAutosave, DraftStatus } from "./Autosave";
 import ShareExport from "./ShareExport";
+import { useConfirmation } from "./Confirmation";
 import MyBriefs from "./MyBriefs";
 import type { Brief, Snapshot } from "./briefs";
 import { readDraft, writeDraft, type Review } from "./drafts";
@@ -97,12 +98,13 @@ export default function Workspace() {
   const source = useRef<HTMLDivElement>(null);
   const started = useRef(false);
   const snapshot = useMemo(() => ({ text, review, reply }), [text, review, reply]);
-  function loadSample(sample: string) {
+  const { ask, confirmation } = useConfirmation();
+  async function loadSample(sample: string) {
     if (
       text.trim() &&
       text !== sample &&
       !samples.some((s) => s.text === text) &&
-      !confirm("Replace the text in the editor?")
+      !(await ask("Replace your request?", "The example will replace the text in the editor.", "Use example"))
     )
       return;
     started.current = true;
@@ -137,7 +139,7 @@ export default function Workspace() {
   }, [notice]);
   async function submit() {
     if (!text.trim() || text.length > 10000 || busy) return;
-    if (review && !confirm("Replace this review and its edits?")) return;
+    if (review && !(await ask("Replace this review?", "A new review will replace your current decisions, edits and replies.", "Replace review"))) return;
     started.current = true;
     let rows = analyze(text);
     let mode = "Local review";
@@ -200,13 +202,21 @@ export default function Workspace() {
     setSelected(undefined);
     setPrevious(undefined);
   }
-  function update(next: Review) {
+  async function update(next: Review) {
     if (!review) return false;
-    const result = reconcile(review, next, (field, removed, added) =>
-      confirm(
-        `Your ${field} has custom wording. Keep those edits and apply only matching changes? Review your wording afterwards. Cancel leaves everything unchanged.\n\nOriginal lines affected\n${removed.join("\n")}\n\nNew lines\n${added.join("\n") || "(none)"}`,
-      ),
-    );
+    // Reconcile into a candidate first. Apply it only after all edits are reviewed.
+    const warnings: string[] = [];
+    const result = reconcile(review, next, (field, removed, added) => {
+      warnings.push(
+        `Your ${field} has custom wording.\nOriginal lines affected\n${removed.join("\n")}\n\nNew lines\n${added.join("\n") || "(none)"}`,
+      );
+      return true;
+    });
+    if (warnings.length && !(await ask(
+      "Apply matching changes?",
+      "Your custom wording will stay. Check the result for outdated details.\n\n" + warnings.join("\n\n"),
+      "Apply changes",
+    ))) return false;
     if (result === review) return false;
     setChanges([]);
     setReview({ ...result, revision: (review.revision ?? 0) + 1 });
@@ -242,8 +252,8 @@ export default function Workspace() {
     setNotice("Opened “" + item.name + "”");
     window.scrollTo(0, 0);
   }
-  function reset() {
-    if ((review || text) && !confirm(detached ? "Clear the editor? Saved briefs and your remembered draft will stay." : "Clear this editor and its remembered draft? Named briefs will stay."))
+  async function reset() {
+    if ((review || text) && !(await ask("Start a new brief?", detached ? "This clears the editor. Saved briefs and your remembered draft will stay." : "This clears the editor and its remembered draft. Named briefs will stay.", "Clear editor")))
       return;
     started.current = true;
     pending.current?.abort();
@@ -311,6 +321,7 @@ export default function Workspace() {
   const value = review && tab ? output(review, tab) : "";
   return (
     <>
+      {confirmation}
       <div className={toggle ? "shell toggled" : "shell"}>
         <aside className="sidebar">
           <div className="brand">
@@ -610,7 +621,7 @@ export default function Workspace() {
                       {!selected && (
                         <button
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
+                          onClick={async () => {
                             const selection = window.getSelection();
                             const node = document.getElementById("source");
                             if (
@@ -640,7 +651,7 @@ export default function Workspace() {
                               return setNotice(
                                 "Select a short, unique phrase outside existing or uncertain scope.",
                               );
-                            if (update(next)) {
+                            if (await update(next)) {
                               setTab(0);
                               setNotice("Selection added for review.");
                             }
@@ -717,9 +728,9 @@ export default function Workspace() {
                           )}
                           <div className="line">
                             <button
-                              onClick={() => {
+                              onClick={async () => {
                                 const next = acceptPatch(review, row, reply);
-                                if (next !== review && update(next)) {
+                                if (next !== review && await update(next)) {
                                   setPrevious({
                                     before: review,
                                     targets: row.targets,
@@ -757,8 +768,8 @@ export default function Workspace() {
                       ))}
                       {previous && (
                         <button
-                          onClick={() => {
-                            if (!update(undoReply(review, previous))) return;
+                          onClick={async () => {
+                            if (!await update(undoReply(review, previous))) return;
                             setPrevious(undefined);
                             setSelected(undefined);
                             setChanges([]);
@@ -773,6 +784,7 @@ export default function Workspace() {
                     {progress}
                     {tab === 0 ? (
                       <Findings
+                        ask={ask}
                         review={review}
                         update={update}
                         selected={selected}
@@ -806,10 +818,11 @@ export default function Workspace() {
                         />
                         <div className="line">
                           <button
-                            onClick={() => {
-                              if (confirm("Restore generated text?")) {
+                            onClick={async () => {
+                              if (await ask("Restore suggested text?", "This replaces your edits to the " + (tab === 1 ? "brief" : "questions") + " with the latest generated text.", "Restore text")) {
                                 const edits = { ...review.edits };
                                 delete edits[tab];
+                                setNotice("Suggested text restored.");
                                 setChanges([]);
                                 setReview({
                                   ...review,
@@ -852,14 +865,15 @@ export default function Workspace() {
                     <input
                       type="checkbox"
                       checked={!!save}
-                      onChange={(e) => {
-                        if (detached && e.target.checked) {
-                          if (!confirm("Replace any previously remembered draft with the current editor contents?")) return;
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        if (detached && checked) {
+                          if (!(await ask("Replace remembered draft?", "This editor will replace the draft remembered on this device. Named briefs will stay.", "Replace draft"))) return;
                           setDetached(false);
                         }
                         started.current = true;
-                        setSave(e.target.checked);
-                        if (!e.target.checked)
+                        setSave(checked);
+                        if (!checked)
                           writeDraft().catch(() =>
                             setNotice("Storage unavailable"),
                           );

@@ -20,13 +20,15 @@ import {
   type Decision,
 } from "./decisions";
 
-type Props = { review: Review; update: (review: Review) => boolean };
+type Props = { review: Review; update: (review: Review) => Promise<boolean> };
 export function Findings({
   review: r,
   update,
+  ask,
   trace,
   selected,
 }: Props & {
+  ask: (title: string, description: string, action: string) => Promise<boolean>;
   trace: (d: Decision, button: HTMLButtonElement) => void;
   selected?: Decision;
 }) {
@@ -81,13 +83,8 @@ export function Findings({
                         row.message.startsWith("Conflicting"),
                     ).length > 1 && (
                       <button
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Use this deadline instead of the other dates? " +
-                                d.quote,
-                            )
-                          )
+                        onClick={async () => {
+                          if (await ask("Choose this deadline?", "This replaces the other proposed dates with “" + d.quote + "”.", "Choose date"))
                             update(chooseDeadline(r, d));
                         }}
                       >
@@ -116,8 +113,8 @@ export function Findings({
                         <div className="actions">
                           <button
                             disabled={!text.trim() || mentionsExcluded(r, text)}
-                            onClick={() => {
-                              if (update(change(r, d, "amend", text)))
+                            onClick={async () => {
+                              if (await update(change(r, d, "amend", text)))
                                 setEdit("");
                             }}
                           >
