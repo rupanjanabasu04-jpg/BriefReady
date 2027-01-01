@@ -52,6 +52,11 @@ function scopeIncludes(exclusion,task) {
   const words=s=> " "+normalize(s).replace(/[^a-z0-9]+/g," ").trim()+" ";
   return words(exclusion).includes(words(task));
 }
+const countWords = "zero one two three four five six seven eight nine ten".split(" ");
+function pageCount(quote) {
+  const first = quote.toLowerCase().split(/[ -]/, 1)[0];
+  return /^\d+$/.test(first) ? Number(first) : countWords.indexOf(first);
+}
 function analyze(text) {
   const rows = [];
   const add = (status, key, quote, message = quote) => {
@@ -103,7 +108,7 @@ function analyze(text) {
     const clauses = segments.flatMap((part) => {
       if (!/^\s*(?:please\s+)?(?:build|make|design|create|add|develop|redesign|need|want|we need|i need|we want|i want)\b/i.test(part))
         return [part];
-      return part.split(/\s+(?=without\b|excluding\b|except for\b)/i);
+      return part.split(/\s+with\s+(?=no\b)|\s+(?=without\b|excluding\b|except for\b)/i);
     });
     for (const part of clauses) {
       const q = part.trim();
@@ -242,7 +247,12 @@ function analyze(text) {
       );
       if (page && !/site|poster|presentation|brochure|report|flyer|catalogue|menu|slides/i.test(q) && /build|design|create|make/i.test(q))
         add("Confirmed", "task", page[0]);
-      if (page) add("Confirmed", "pages", page[0]);
+      if (page) {
+        // Retain the first verbatim quote when a count is restated in digits.
+        const count = pageCount(page[0]);
+        if (!rows.some(row => row.key === "pages" && pageCount(row.quote) === count))
+          add("Confirmed", "pages", page[0]);
+      }
       // A logo for a website is one asset. Its destination isn't a second job.
       const work = q.replace(/\s+for (?:my |our |the |a |an )?(?:web ?site|site|app|mobile app|blog|presentation|video)\b.*$/i,
         (tail, offset) => /\b(logos?|posters?|apps?|banners?|posts?|videos?|slides?|illustrations?|icons?|graphics?)\b/i.test(q.slice(0,offset)) ? "" : tail);

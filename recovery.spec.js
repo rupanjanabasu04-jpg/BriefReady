@@ -181,3 +181,25 @@ test("Gemini recovers after a failed capability check without sending the draft"
   await expect(page.locator("#request")).toHaveValue("Design a logo.");
   expect(calls).toBe(0);
 });
+
+test("a slow startup cannot leave visible input outside the review state", async ({ page }) => {
+  let resume;
+  const gate = new Promise(resolve => { resume = resolve; });
+  await page.route("**/_next/static/**/*.js*", async route => {
+    await gate;
+    await route.continue();
+  });
+  const request = page.locator("#request");
+  try {
+    await page.goto(origin, { waitUntil: "commit" });
+    await expect(request).toBeVisible();
+    await expect(request).not.toBeEditable();
+  } finally {
+    resume();
+  }
+  await expect(request).toBeEditable({ timeout: 15000 });
+  await request.fill("Build a website.");
+  await expect(page.getByRole("button", { name: "Review request", exact: true })).toBeEnabled();
+  await request.press("Control+Enter");
+  await expect(page.locator("#findings")).toContainText("website");
+});

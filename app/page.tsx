@@ -1,6 +1,6 @@
 "use client";
 import { flushSync } from "react-dom";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   PanelLeft,
   SquarePen,
@@ -77,7 +77,10 @@ import { Findings, OutputTools } from "./ReviewTools";
 function visiblePatches(r:Review,reply:string){
  return propose(r,reply).filter(p=>!r.deferred?.some(d=>d.source===reply && d.key===p.key && d.quote===p.quote));
 }
+// Hydration is the only transition. React rechecks the client snapshot on mount.
+const subscribeToHydration = () => () => {};
 export default function Workspace() {
+  const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [toggle, setToggle] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const request = useRef<HTMLTextAreaElement>(null);
@@ -614,6 +617,8 @@ export default function Workspace() {
                     <textarea
                       autoComplete="off"
                       id="request"
+                      readOnly={!ready}
+                      aria-busy={!ready}
                       ref={request}
                       onKeyDown={(e) => {
                         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {

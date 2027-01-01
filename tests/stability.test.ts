@@ -367,3 +367,41 @@ it.each([
   expect(rows.find(row => row.key === "task")?.quote).toBe(task);
   expect(rows.find(row => row.key === "date")?.quote).toBe(date);
 });
+
+it.each([
+  ["Need a logo with no website.", "logo", "no website"],
+  ["We need a website with no login.", "website", "no login"],
+  ["Create an app with no online payments.", "app", "no online payments"],
+])("keeps work before an inline exclusion in %s", (text, task, excluded) => {
+  const result = agreed(text);
+  expect(tasks(result).map(row => row.quote)).toEqual([task]);
+  expect(result.exclusions.map(row => row.quote)).toEqual([excluded]);
+});
+
+it("keeps a negated request out of the checklist", () => {
+  expect(tasks(agreed("Do not build a website with no login."))).toEqual([]);
+});
+
+it("recognizes matching page counts without hiding actual conflicts", () => {
+  const same = review("Make a five-page website. Use 5 pages.");
+  expect(same.rows.filter(row => row.key === "pages")).toMatchObject([
+    { status: "Confirmed", quote: "five-page" },
+  ]);
+  const conflict = review("Make a five-page website. Use 8 pages.");
+  expect(conflict.rows.filter(row => row.key === "pages").map(row => row.status))
+    .toEqual(["Unclear", "Unclear"]);
+});
+
+it("applies a ten-page answer only after approval and supports undo", () => {
+  const before = agreed("Build a website.");
+  const reply = "10 pages";
+  const changes = propose(before, reply);
+  expect(changes).toHaveLength(1);
+  expect(changes[0].key).toBe("pages");
+  expect(generate(before)[2]).toContain("How many pages");
+  const after = acceptPatch(before, changes[0], reply);
+  expect(generate(after)[1]).toContain(reply);
+  expect(generate(after)[2]).not.toContain("How many pages");
+  expect(generate(after)[2]).toContain("Who will supply");
+  expect(generate(undoReply(after, { before, targets: changes[0].targets }))).toEqual(generate(before));
+});
