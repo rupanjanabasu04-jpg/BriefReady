@@ -99,19 +99,39 @@ export default function Workspace() {
     };
   }, []);
   const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/capabilities", { signal: controller.signal, cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!controller.signal.aborted) setAvailable(data?.gemini === true);
-      })
-      .catch(() => {
-        /* Local review remains available offline. */
-      });
-    return () => controller.abort();
-  }, []);
   const [ai, setAI] = useState(false);
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const refresh = async () => {
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      const timer = setTimeout(() => current.abort(), 8000);
+      try {
+        const response = await fetch("/api/capabilities", {
+          signal: current.signal,
+          cache: "no-store",
+        });
+        const enabled = response.ok && (await response.json())?.gemini === true;
+        if (!current.signal.aborted) {
+          setAvailable(enabled);
+          if (!enabled) setAI(false);
+        }
+      } catch {
+        // Local review stays usable until connectivity returns.
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    void refresh();
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
   const [save, setSave] = useState<boolean | Snapshot>(false);
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(0);
@@ -177,14 +197,14 @@ export default function Workspace() {
     if (review && !(await ask("Replace this review?", "A new review will replace your current decisions, edits and replies.", "Replace review"))) return;
     started.current = true;
     let mode = offline ? "Offline · Local review" : "Local review";
-    if (ai && !offline) {
+    if (available && ai && !offline) {
       const controller = new AbortController();
       pending.current = controller;
       setBusy(true);
       try {
         const response = await fetch("/api/review", {
           method: "POST",
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, mode: "gemini" }),
           headers: { "Content-Type": "application/json" },
           signal: AbortSignal.any([
             controller.signal,

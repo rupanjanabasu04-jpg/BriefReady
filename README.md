@@ -1,8 +1,8 @@
 # BriefReady · Hackathon Round 2
 
-[Existing live guest app](https://briefready-sixth-sense.moderndace128.chatgpt.site/) · [Round 2 branch](https://github.com/rupanjanabasu04-jpg/BriefReady/tree/fix/round2-stability) · [Verification and failures](VERIFICATION.md)
+[Official BriefReady site](https://briefready-sixth-sense.vercel.app/) · [Round 2 branch](https://github.com/rupanjanabasu04-jpg/BriefReady/tree/fix/round2-stability) · [Verification and failures](VERIFICATION.md)
 
-The live link points to the earlier release. This branch is for review. No merge or deployment has been requested for this revision.
+The official site runs on Vercel. Gemini is opt-in and uses the same-origin Next.js API. Keep GEMINI_API_KEY in the server environment only. The standalone HTML preview is for local review only.
 
 BriefReady helps freelancers turn client messages into an agreed checklist and questions they can send back. No account is required.
 
