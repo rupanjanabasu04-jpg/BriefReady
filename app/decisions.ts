@@ -153,7 +153,7 @@ export function tasks(r: Review) {
   return r.rows.filter((d) => actionable(r, d) && r.approved.includes(d.id));
 }
 export function addConfirmed(r: Review) {
-  const bulkAdded = r.rows.filter(d => actionable(r, d) && !r.approved.includes(d.id)).map(d => d.id);
+  const bulkAdded = r.rows.filter(d => !d.suggested && actionable(r, d) && !r.approved.includes(d.id)).map(d => d.id);
   return bulkAdded.length ? { ...r, bulkAdded, approved: [...r.approved, ...bulkAdded] } : r;
 }
 

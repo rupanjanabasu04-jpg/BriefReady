@@ -30,7 +30,7 @@ import {
   type ReplyUndo,
   type Patch,
 } from "./patches";
-import { analyze } from "../dist/review";
+import { analyze, requestError } from "../dist/review";
 import { BriefAutosave, DraftStatus } from "./Autosave";
 import { DocumentView, RequestDrawing } from "./Document";
 import ShareExport from "./ShareExport";
@@ -80,6 +80,19 @@ export default function Workspace() {
   const [review, setReview] = useState<Review>();
   const [editing, setEditing] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [paused, setPaused] = useState<string>();
+  const [invalid, setInvalid] = useState("");
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const sync = () => setOffline(!navigator.onLine);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
   const [available, setAvailable] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -117,6 +130,7 @@ export default function Workspace() {
       return;
     started.current = true;
     setEditing(true);
+    setInvalid("");
     setText(sample);
     setAI(false);
     if (window.innerWidth <= 800) setToggle(false);
@@ -146,12 +160,18 @@ export default function Workspace() {
     return () => clearTimeout(id);
   }, [notice]);
   async function submit() {
-    if (!text.trim() || text.length > 10000 || busy) return;
+    if (busy || text.length > 10000) return;
+    let rows = analyze(text);
+    const error = requestError(text, rows);
+    setInvalid(error);
+    if (error) {
+      request.current?.focus();
+      return;
+    }
     if (review && !(await ask("Replace this review?", "A new review will replace your current decisions, edits and replies.", "Replace review"))) return;
     started.current = true;
-    let rows = analyze(text);
-    let mode = "Local review";
-    if (ai) {
+    let mode = offline ? "Offline · Local review" : "Local review";
+    if (ai && !offline) {
       const controller = new AbortController();
       pending.current = controller;
       setBusy(true);
@@ -174,7 +194,7 @@ export default function Workspace() {
           throw Error();
         }
         const data = await response.json();
-        if (data.mode !== "gemini" || !Array.isArray(data.rows) || !data.rows.some((r: {corroborated?: boolean}) => r.corroborated === true))
+        if (data.mode !== "gemini" || !Array.isArray(data.rows) || !data.rows.some((r: {corroborated?: boolean; suggested?: boolean}) => r.corroborated === true || r.suggested === true))
           throw Error("Invalid review");
         createReview({
           text,
@@ -186,10 +206,10 @@ export default function Workspace() {
         });
         rows = data.rows;
         if (controller.signal.aborted) return;
-        mode = "Local review · Gemini matches marked";
+        mode = "Local review · Gemini checked";
       } catch {
         if (controller.signal.aborted) return;
-        mode = "Gemini unavailable · Local review";
+        mode = "Gemini unavailable · Local review used. Your message is unchanged.";
         if (review && review.text === text) {
           setEditing(false);
           setNotice("Retry failed. Your previous review is available.");
@@ -201,6 +221,7 @@ export default function Workspace() {
       }
     }
 
+    setPaused(undefined);
     setReview(
       createReview({ text, rows, mode, approved: [], replies: [], edits: {} }),
     );
@@ -251,6 +272,8 @@ export default function Workspace() {
     setCollapsed(false);
     setDetached(true);
     setSave(false);
+    setPaused(undefined);
+    setInvalid("");
     setText(item.text);
     setReview(item.review);
     setEditing(!item.review || item.text !== item.review.text);
@@ -276,6 +299,8 @@ export default function Workspace() {
     setPrevious(undefined);
     setReply("");
     setSelected(undefined);
+    setPaused(undefined);
+    setInvalid("");
     setText("");
     setEditing(true);
     setAI(false);
@@ -452,6 +477,7 @@ export default function Workspace() {
                 onOpen={openBrief}
                 busy={busy}
               />
+              {(text || review) && <button onClick={reset}>Start over</button>}
               <Dialog.Root>
                 <Dialog.Trigger aria-label="How it works">
                   <CircleHelp />
@@ -462,10 +488,16 @@ export default function Workspace() {
                   <Dialog.Content className="panel help">
                     <Dialog.Title>Review a request</Dialog.Title>
                     <Dialog.Description>
-                      Paste a client message. Check each quote and approve the
-                      work you agree to include. Edit the brief or copy open
-                      questions. Local review uses language rules and can miss
-                      unusual wording.
+                      Paste “Need a portfolio site. No payments.” Check the quote
+                      and add the portfolio site to your checklist. Payments stay
+                      outside the brief’s tasks. Send the open questions, then
+                      paste the reply and approve each change.
+                    </Dialog.Description>
+                    <Dialog.Description>
+                      Local rules run in this browser. Optional Gemini sends
+                      the whole request and matching phrases to Google through
+                      our server. Replies and draft edits stay here. Check each
+                      suggestion against the original words.
                     </Dialog.Description>
                     <Dialog.Close className="primary">Got it</Dialog.Close>
                   </Dialog.Content>
@@ -522,9 +554,10 @@ export default function Workspace() {
                     <RequestDrawing />
                     <h1>New <em>brief</em></h1>
                     <p>
-                      Turn a client message into a clear project brief.
+                      Freelancers, turn a client message into a project brief.
                     </p>
                   </div>
+                  <div className="guide">1. Paste &nbsp; · &nbsp; 2. Check &nbsp; · &nbsp; 3. Send questions</div>
                   {progress}
                   <form
                     autoComplete="off"
@@ -562,15 +595,19 @@ export default function Workspace() {
                         }
                       }}
                       disabled={busy}
-                      aria-invalid={text.length > 10000}
+                      aria-invalid={!!invalid || text.length > 10000}
                       required
                       value={text}
                       onChange={(e) => {
                         started.current = true;
+                        setInvalid("");
                         setText(e.target.value);
                       }}
                       placeholder="Paste a client email or message here…"
                     />
+                    {offline && <p role="status">You’re offline. Local review still works while this page is open.</p>}
+                    {invalid && <p className="validation" role="alert">{invalid}</p>}
+                    {!text.trim() && !invalid && <small>Paste a client request in English, such as “Need a portfolio site”.</small>}
                     {text.length > 10000 && (
                       <p className="validation" role="alert">
                         Shorten your request by {text.length - 10000} character
@@ -613,6 +650,14 @@ export default function Workspace() {
                         <ArrowRight />
                       </button>
                     </div>
+                    {paused !== undefined && canResume && (
+                      <button type="button" disabled={busy} onClick={() => {
+                        setText(paused);
+                        setInvalid("");
+                        setPaused(undefined);
+                        request.current?.focus();
+                      }}>Restore edited request</button>
+                    )}
                     {canResume && (
                       <button type="button" disabled={busy} onClick={() => void submit()}>
                         Review request again
@@ -623,6 +668,8 @@ export default function Workspace() {
                         type="button"
                         disabled={busy}
                         onClick={() => {
+                          if (!canResume) setPaused(text);
+                          setInvalid("");
                           setText(review.text);
                           setEditing(false);
                         }}
@@ -634,8 +681,8 @@ export default function Workspace() {
                   <div className="privacy">
                     <LockKeyhole />
                     {ai
-                      ? "Google Gemini will receive your message. Remove private details first."
-                      : "Local review stays in your browser."}
+                      ? "Gemini sends the full request and matched phrases to Google. Remove private details first."
+                      : "Local review uses English rules in your browser. Nothing is sent to Google."}
                   </div>
 
                 </div>
@@ -645,6 +692,10 @@ export default function Workspace() {
                 <div className="line">
                   <h1 style={{ fontSize: 32 }}>{["Project review", "Project brief", "Client questions"][tab]}</h1>
                   <button onClick={() => setEditing(true)}>Edit request</button>
+                </div>
+                <div className="guide">
+                  {["Check each quote and add the tasks you agree to.", "Check the wording before copying or downloading your brief.", "Edit these questions and send them to your client."][tab]}
+                  {tab === 0 && <p>Confirmed means clearly stated. Unclear needs a decision. Missing means the client left a detail out. Excluded stays out of the work.</p>}
                 </div>
                 {progress}
                 <div className="columns">

@@ -1,3 +1,72 @@
+# Round 2 verification · 1 January 2027
+
+[Existing public guest app](https://briefready-sixth-sense.pottedmerit256.chatgpt.site/) · [Architecture, API contracts, privacy, Round 1 comparison, credits and roadmap](README.md)
+
+Branch `design/glass-dashboard`, based on `e2d2e41`. The existing public page returned BriefReady HTML. Results below refer to a local production build of the branch changes. Nothing in this report certifies a new deployment.
+
+## Failures recorded before changes
+
+The first run of the new cases on the original code passed 12 of 26 and failed 14. All five client replies passed. The additional provider test returned HTTP 502 for a new, exact task phrase.
+
+| Original request or fixture | Original failure | Expected outcome |
+| --- | --- | --- |
+| Need a portfolio site | Two tasks | One “portfolio site” |
+| Android app | Lost platform | Preserve “Android app” |
+| Create two posters | Missed quantity and plural | “two posters” |
+| Make 5 Instagram posts | Missed task | “5 Instagram posts” |
+| Social posts | Missed task | “Social posts” |
+| Edit my wedding video | Missed task | Keep editing instruction |
+| Write a blog post | Reduced to “blog” | Keep writing instruction |
+| Draft an article on robotics | Missed task | Keep topic and action |
+| Create a 10-slide presentation | Missed task | Preserve slide count |
+| Raina Dey, Hello there, asdf random xyz, 123456 | Four non-requests generated review rows | Stay in the editor with an example |
+| Draw a sundial. No payments. Maybe a clock later. | Unmatched Gemini task discarded | Offer only “sundial” and require individual approval |
+
+The system Chromium launcher pointed to a missing binary and the Playwright browser download returned HTTP 403. The first browser launch failures occurred before the app opened. A separate Chromium 158 headless binary supplied via @sparticuz/chromium was used for the successful runs without changing project dependencies.
+
+## Reproduction and results
+
+Node 24.24.0, Linux, clean installation from package-lock.json. No live provider key was used.
+
+| Check | Observation |
+| --- | --- |
+| npm run check and npm run lint | Both exited successfully |
+| npm test | Storage regression and 94 Vitest cases passed across six files |
+| npm run build | Next.js production build passed with the home page and three API routes |
+| node hosting/build.mjs and node hosting/check.mjs | Passed page, asset, rules, reply, expected missing-key 503, private path and shared quota tests. Node emitted a module-type warning. |
+| Playwright Chromium | 35 passed, including individual Gemini approval and edited request recovery |
+| Standalone local preview | Loaded at 390 and 1440 CSS pixels. A portfolio site was approved and appeared once in the brief. No HTTP requests observed during this flow. |
+
+The [request and reply tests](tests/round2.test.ts) contain all 20 inputs and expected phrases. Each input runs through local extraction and a second API case with a simulated Google client. Four invalid inputs stop before the provider call. The remaining fixtures return known quotes to test integration, not model accuracy. A separate discovery case rejects changed case, invented wording, conditional work and excluded payments. Six extra cases cover greetings, polite wording, channel placement, a single landing page, writing website copy and urgency alongside a specific date.
+
+| Client reply | Expected proposal |
+| --- | --- |
+| Launch on 3 May. | Deadline |
+| Use five pages. | Page count |
+| We'll supply the copy. | Content owner |
+| Done when the form works. | Sign-off |
+| Menu only for launch. | Exclude optional online ordering |
+
+All five produced proposals and recorded the exact reply only upon approval. The browser suite additionally checks approval and Undo.
+
+## Browser scope
+
+Use a running local production server. With Playwright Chromium installed, run the following in a second shell. Set CHROMIUM_PATH to an alternative Chromium executable if needed.
+
+```sh
+BASE_URL=http://127.0.0.1:3000 npx playwright test --project chromium
+```
+
+- [Round 2 checks](round2.spec.js) use a 1440 px laptop viewport and a 390 px touch-enabled mobile viewport. Keyboard actions include Ctrl + Enter, Enter and Escape. The tests trace a quote, detect conflicting dates, block an excluded label, approve and undo a reply, reload saved text, compare clipboard contents, inspect PDF bytes and check the encoded WhatsApp destination. The handoff is intercepted before anything is sent.
+- The wider suite exercises 320, 390, 768 and 1440 px layouts, keyboard focus, reduced motion, zoom, axe scans, editing, named briefs, storage denial, stale writes, reset, offline behavior and simulated provider failures. See also [sharing](share.spec.js) and [recovery](recovery.spec.js).
+- The app uses local JavaScript and React for normal review. Only opt-in Gemini review forwards request text and candidate quotes through the server to Google. See the [README](README.md) for API details and browser storage boundaries.
+
+## Remaining evidence
+
+No physical handset, live Gemini response, delivered WhatsApp message, Firefox or WebKit run, independent user feedback or live Round 2 release is claimed here. Validate real-device downloads, provider access and unusual language before broad use. Team contributions, additional AI use and artwork attribution need team confirmation. Earlier reports below describe other releases.
+
+---
+
 # Release verification · 31 December 2026
 
 [Published guest app](https://briefready-sixth-sense.moderndace128.chatgpt.site) · [GitHub checks](https://github.com/rupanjanabasu04-jpg/BriefReady/actions/runs/52974145540) · [PR 1](https://github.com/rupanjanabasu04-jpg/BriefReady/pull/1)

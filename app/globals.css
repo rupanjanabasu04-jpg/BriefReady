@@ -1452,3 +1452,15 @@ main:has(#work) {
     animation: enter-step .28s ease-out;
   }
 }
+
+.guide {
+  margin: 12px auto;
+  background: #fffafbe8;
+  color: #552840;
+  border-radius: 16px;
+  padding: 9px 15px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+#start .guide { width: fit-content; text-align: center; }
+.guide p { font-size: 13px; font-weight: 450; margin-top: 4px; }

@@ -37,9 +37,10 @@ export function Findings({
 }) {
   const [edit, setEdit] = useState("");
   const [text, setText] = useState("");
-  const pending = r.rows.some(d => actionable(r,d) && !r.approved.includes(d.id));
+  const pending = r.rows.some(d => !d.suggested && actionable(r,d) && !r.approved.includes(d.id));
   const groups = [
-    {title: "Confirmed", rows: r.rows.filter(d => d.status === "Confirmed")},
+    {title: "Gemini suggestions", rows: r.rows.filter(d => d.suggested && !r.approved.includes(d.id))},
+    {title: "Confirmed", rows: r.rows.filter(d => d.status === "Confirmed" && (!d.suggested || r.approved.includes(d.id)))},
     {title: "Needs answer", rows: r.rows.filter(d => d.status === "Missing" || d.status === "Unclear")},
     {title: "Excluded", rows: r.exclusions},
   ];
@@ -96,8 +97,9 @@ export function Findings({
                 className={selected?.id === d.id ? "traced" : ""}
               >
                 <div>
-                  <b className={status.toLowerCase()}>{status}</b>
+                  <b className={status.toLowerCase()}>{d.suggested && !included ? "Check quote" : status}</b>
                   <small>{d.category}</small>
+                  {d.suggested && <small>{included ? "Approved Gemini suggestion" : "Gemini · Add individually if agreed"}</small>}
                   {d.corroborated && <small>Gemini match</small>}
                 </div>
                 <div>
