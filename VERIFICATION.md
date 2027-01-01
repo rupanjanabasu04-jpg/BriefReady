@@ -1,6 +1,26 @@
-# Stability branch verification · 1 January 2027
+# BriefReady verification
 
-[Review branch](https://github.com/rupanjanabasu04-jpg/BriefReady/tree/fix/round2-stability) · [Unchanged public release](https://briefready-sixth-sense.moderndace128.chatgpt.site/) · [Issue inventory](BUG_REPORT.md) · [Changelog](CHANGELOG.md)
+[Official website](https://briefready-sixth-sense.vercel.app/) · [Audited commit](https://github.com/rupanjanabasu04-jpg/BriefReady/commit/1d6a6e45aa5b7ffc67f1c1e448fdaad10c9fb84c) · [Issue inventory](BUG_REPORT.md)
+
+## Final audit · 1 January 2027
+
+The audit corrected three issues. Requests such as “Need a logo with no website” now keep the logo in scope. Equivalent page counts such as “five-page” and “5 pages” no longer conflict. The request field stays read-only during startup until the app can process typed text. Six unit tests and one browser test cover these scenarios and related cases, including approval and undo of a “10 pages” reply.
+
+| Check | Result on 1d6a6e4 |
+| --- | --- |
+| Build and code checks | ESLint, TypeScript, Next.js production build, storage and Worker checks passed |
+| Vitest | 209 of 209 passed across seven files |
+| Playwright | 42 Chromium and one Firefox test passed together. One WebKit test passed separately using headless WebKit with software rendering. |
+| Local HTTP | 12 checks passed, covering malformed input, size limits, unsupported modes and methods, missing configuration, invalid decision references and valid reviews |
+| [Vercel Preview](https://briefready-sixth-sense-n422nfti3-sixth-sense2.vercel.app/) | Four checks passed. Two live Gemini requests returned HTTP 200 with matching evidence at 1440 and 390 CSS pixels. The other checks covered all five examples and the exclusion, page count and reply cases. |
+
+Browser checks covered 320–1920 CSS pixels, keyboard and touch controls, automated accessibility scans, saved briefs, opt-in autosave, readiness, risk alerts, reply changes, recovery, copy and exports. Local tests simulated provider failures and reconnection. The preview tests used a temporary local relay to reach the protected deployment. Phone checks used emulation. Messaging checks inspected the handoff links without sending messages. These counts cover overlapping workflows.
+
+The production rollback point recorded before this release was deployment `dpl_AUWudgo5CGu7pr6mBzbsDAFbiziT` at commit `25c4f71`.
+
+## Earlier stability branch audit
+
+The following results describe earlier revisions and are retained for comparison.
 
 ## Failures first
 

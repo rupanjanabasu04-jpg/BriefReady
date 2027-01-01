@@ -1,6 +1,6 @@
 # BriefReady · Hackathon Round 2
 
-[Official BriefReady site](https://briefready-sixth-sense.vercel.app/) · [Round 2 branch](https://github.com/rupanjanabasu04-jpg/BriefReady/tree/fix/round2-stability) · [Verification and failures](VERIFICATION.md)
+[Official BriefReady site](https://briefready-sixth-sense.vercel.app/) · [Audited source](https://github.com/rupanjanabasu04-jpg/BriefReady/commit/1d6a6e45aa5b7ffc67f1c1e448fdaad10c9fb84c) · [Verification and failures](VERIFICATION.md)
 
 The official site runs on Vercel. Gemini is opt-in and uses the same-origin Next.js API. Keep GEMINI_API_KEY in the server environment only. The standalone HTML preview is for local review only.
 
@@ -80,7 +80,7 @@ Requests and replies are limited to 10,000 characters each. English recognition 
 
 ## Measured results
 
-On the 50 exact task fixtures, main matched 40 and this branch matched 50. Storage, 201 unit tests, 40 Chromium browser checks across two runs, TypeScript, lint, the production build and local Worker checks passed. See [verification](VERIFICATION.md) for additional checks and test limitations.
+On 1 January 2027, the final audit of `1d6a6e4` passed 209 unit tests, 44 browser tests across three engines, 12 local HTTP checks, lint, TypeScript, storage checks and the production build. Four Vercel Preview tests passed, including real Gemini reviews at desktop and emulated phone widths. See [verification](VERIFICATION.md) for the test scope and limitations.
 
 ## Changes from Round 1
 
@@ -88,7 +88,7 @@ The original repository comparison describes a React and Express plan with Mongo
 
 ## Credits and disclosure
 
-- ChatGPT Codex assisted with this Round 2 code revision, test design, execution and documentation. Optional Gemini is a runtime review provider. Tests here used simulated model responses. Additional team AI tools and their uses await team confirmation.
+- ChatGPT Codex assisted with this Round 2 code revision, test design, execution and documentation. Optional Gemini is a runtime review provider. Local tests simulate model responses. The deployed preview checks also used live Gemini with fictional client requests. Additional team AI tools and their uses await team confirmation.
 - Bundled dependencies include [Inter](https://github.com/rsms/inter) via Fontsource and [Lucide](https://lucide.dev/) icons. The glass background is the existing `app/silk.webp`. Its creator, source and permission details and any additional artwork credits await team confirmation.
 - Member names and individual contributions await confirmation from the team. Commit authorship alone does not establish a member’s role.
 
