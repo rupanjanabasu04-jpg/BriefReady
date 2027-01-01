@@ -1,4 +1,5 @@
 "use client";
+import { flushSync } from "react-dom";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   PanelLeft,
@@ -315,11 +316,9 @@ export default function Workspace() {
       await navigator.clipboard.writeText(exported);
       setNotice("Copied");
     } catch {
-      if (tab === 1) setEditBrief(true);
-      requestAnimationFrame(() => {
-        draft.current?.focus();
-        draft.current?.select();
-      });
+      if (tab === 1) flushSync(() => setEditBrief(true));
+      draft.current?.focus();
+      draft.current?.select();
       setNotice("Clipboard unavailable. Text selected. Use Copy.");
     }
   }

@@ -1443,6 +1443,12 @@ main:has(#work) {
   #work .docHead h2 { font-size: 23px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes enter-step { from { opacity: .4; } to { opacity: 1; } }
-  .results, .sheet { animation: enter-step .2s ease-out; }
+  /* Fade only the surface so text stays at full contrast throughout. */
+  @keyframes enter-step {
+    from { background-color: #fff1f7; box-shadow: 0 4px 12px #67113608; }
+    to { background-color: rgb(255 255 255 / 89%); }
+  }
+  .results > :is(#findings, #output), .sheet .journey {
+    animation: enter-step .28s ease-out;
+  }
 }
