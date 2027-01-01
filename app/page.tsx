@@ -31,6 +31,8 @@ import {
   type Patch,
 } from "./patches";
 import { analyze } from "../dist/review";
+import MyBriefs from "./MyBriefs";
+import type { Brief } from "./briefs";
 import { readDraft, writeDraft, type Review } from "./drafts";
 
 const example =
@@ -230,11 +232,32 @@ export default function Workspace() {
       edits: { ...review.edits, [tab]: value },
     });
   }
+  const [current, setCurrent] = useState<Brief>();
+  const [detached, setDetached] = useState(false);
+  function openBrief(item: Brief) {
+    started.current = true;
+    setCurrent(item);
+    setDetached(true);
+    setSave(false);
+    setText(item.text);
+    setReview(item.review);
+    setEditing(!item.review || item.text !== item.review.text);
+    setReply(item.reply);
+    setTab(0);
+    setChanges([]);
+    setSelected(undefined);
+    setPrevious(undefined);
+    setAI(false);
+    setToggle(false);
+    setNotice("Opened “" + item.name + "”");
+    window.scrollTo(0, 0);
+  }
   function reset() {
-    if ((review || text) && !confirm("Clear this brief and its saved copy?"))
+    if ((review || text) && !confirm(detached ? "Clear the editor? Saved briefs and your remembered draft will stay." : "Clear this editor and its remembered draft? Named briefs will stay."))
       return;
     started.current = true;
     pending.current?.abort();
+    setCurrent(undefined);
     setSave(false);
     setReview(undefined);
     setChanges([]);
@@ -244,7 +267,7 @@ export default function Workspace() {
     setText("");
     setEditing(true);
     setAI(false);
-    writeDraft().catch(() => setNotice("Could not clear browser storage."));
+    if (!detached) writeDraft().catch(() => setNotice("Could not clear browser storage."));
   }
   const evidence =
     review && selected ? evidenceFor(review, selected) : undefined;
@@ -335,10 +358,17 @@ export default function Workspace() {
             <ChevronRight className="crumb" size={14} />
             <span className="location">{editing ? "New brief" : "Project review"}</span>
             <nav>
+              <MyBriefs
+                snapshot={{ text, review, reply }}
+                current={current}
+                onCurrent={setCurrent}
+                onOpen={openBrief}
+                busy={busy}
+              />
               <Dialog.Root>
-                <Dialog.Trigger>
+                <Dialog.Trigger aria-label="How it works">
                   <CircleHelp />
-                  How it works
+                  <span>How it works</span>
                 </Dialog.Trigger>
                 <Dialog.Portal>
                   <Dialog.Overlay className="overlay" />
@@ -813,6 +843,10 @@ export default function Workspace() {
                     type="checkbox"
                     checked={save}
                     onChange={(e) => {
+                      if (detached && e.target.checked) {
+                        if (!confirm("Replace any previously remembered draft with this review?")) return;
+                        setDetached(false);
+                      }
                       hydrated.current = undefined;
                       setSave(e.target.checked);
                       if (!e.target.checked)

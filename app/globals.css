@@ -1101,3 +1101,85 @@ main:has(#start)::before {
   #start form > .line { flex-wrap: wrap; }
   #start .privacy { line-height: 1.5; }
 }
+
+/* Named briefs share the dashboard's glass and burgundy accents. */
+nav .libraryTrigger {
+  color: #70204a;
+  background: #faeaf2;
+  border-color: #eac5d8;
+}
+.library.help {
+  width: min(94vw, 540px);
+  padding: clamp(16px, 4vw, 28px);
+  background: #fffafaf2;
+  backdrop-filter: blur(24px);
+  border: 1px solid #fff;
+  border-radius: 24px;
+  box-shadow: 0 22px 70px #42152e40;
+  overflow-wrap: anywhere;
+}
+.library p, .library [role=status]:not(:empty) {
+  margin: 10px 0 18px;
+  font-size: 14px;
+  color: #664052;
+}
+.library button, header button {
+  min-height: 40px;
+}
+.libraryLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.library form {
+  margin: 10px 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+  border: none;
+}
+.library input {
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+  padding: 12px;
+  background: white;
+  border: 1px solid #c79bb2;
+  border-radius: 12px;
+  margin-block: 6px;
+}
+.library form button { flex: none; }
+.library .entry {
+  padding-block: 6px;
+  border-bottom: 1px solid #ead6df;
+}
+.briefPreview {
+  flex: 1;
+  min-width: 0;
+}
+.briefPreview button {
+  width: 100%;
+  padding: 5px 0;
+  color: #70204a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.library .entry span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 13px;
+  color: #664052;
+}
+@media (max-width: 600px) {
+  header nav button span { display: none; }
+  header, header nav { gap: 4px; }
+  header nav button { min-width: 40px; justify-content: center; }
+}
+header { container-type: inline-size; }
+@container (max-width: 515px) {
+  header .crumb, header .location { display: none; }
+  header nav button span { display: none; }
+}
