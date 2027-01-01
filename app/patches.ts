@@ -1,13 +1,21 @@
 import type { Review } from "./decisions";
-import { applyReply } from "./decisions";
-import { replyChanges, type Finding } from "../dist/review";
+import { applyReply, tasks } from "./decisions";
+import {
+  analyze,
+  namedTasks,
+  dateValues,
+  replyChanges,
+  type Finding,
+} from "../dist/review";
 
 export type Patch = Finding & {
+  kind?: "Added" | "Modified" | "Removed";
+  expansion?: string;
   targets: string[];
   base: number;
   source: string;
 };
-export function propose(review: Review, source: string): Patch[] {
+function orderingChange(review: Review, source: string): Patch[] {
   if (!source.trim() || source.length > 10000) return [];
   const all = [...review.rows, ...review.exclusions];
   const ordering = all.filter(
@@ -49,25 +57,271 @@ export function propose(review: Review, source: string): Patch[] {
       },
     ];
   }
-  return replyChanges(review.rows, source).flatMap((item) => {
-    if (item.target) return [];
-    const targets = review.rows.filter((d) => d.key === item.key);
-    if (
-      !targets.length ||
-      targets.some((d) => d.status === item.status && d.quote === item.quote) ||
-      !source.includes(item.quote) ||
-      source.indexOf(item.quote) !== source.lastIndexOf(item.quote)
+  return [];
+}
+const numbers = "zero one two three four five six seven eight nine ten".split(
+  " ",
+);
+function quantity(text: string) {
+  const token = text
+    .toLowerCase()
+    .match(/\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/)?.[0];
+  return !token
+    ? undefined
+    : /^\d+$/.test(token)
+      ? Number(token)
+      : numbers.indexOf(token);
+}
+function topic(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(
+      /^(?:please |also |add |include |create |make |design |need |we need |i need |a |an |the |no |without |remove |exclude |skip |drop |do not include )+/,
+      "",
     )
-      return [];
+    .replace(
+      /^(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)[ -](?:slides? )?/,
+      "",
+    )
+    .replace(/(?: at launch| for now| please| instead)$/, "")
+    .replace(/^(?:web site|site)$/, "website")
+    .replace(/^online payments?$/, "payment")
+    .replace(/s$/, "");
+}
+function equivalent(a: string, b: string) {
+  return topic(a) === topic(b);
+}
+const owner = (s: string) =>
+  /^(?:we|i|the client)\b/i.test(s)
+    ? "client"
+    : /^(?:you|your team|please|supply|provide|write|source)\b/i.test(s)
+      ? "freelancer"
+      : "";
+const responsibility = (s: string) =>
+  /\b(copy|text|content)\b/i.test(s)
+    ? "copy"
+    : /\b(images?|photos?)\b/i.test(s)
+      ? "images"
+      : "";
+const sameLine = (p: Patch, d: NonNullable<Review["deferred"]>[number]) =>
+  d.source === p.source && d.key === p.key && d.quote === p.quote;
+export function deferPatch(
+  r: Review,
+  p: Patch,
+  state?: "pending" | "rejected",
+) {
+  const deferred = (r.deferred ?? []).filter((d) => !sameLine(p, d));
+  if (state)
+    deferred.push({ source: p.source, key: p.key, quote: p.quote, state });
+  return { ...r, deferred };
+}
+const explicit =
+  /\b(?:add|include|need|want|require|build|make|design|create|develop|write|source|supply|provide|edit|prepare|deliver|increase|change|replace|switch|use|please|also|instead)\b/i;
+function taskChanges(r: Review, source: string): Patch[] {
+  const out: Patch[] = [];
+  const work = r.rows.filter((d) => d.key === "task");
+  const scope = [
+    ...work,
+    ...r.exclusions,
+    ...r.rows.filter((d) => d.key === "condition"),
+  ];
+  const approved = tasks(r);
+  const base = r.revision ?? 0;
+  const parsed = analyze(source);
+  for (const row of parsed) {
+    const removing = row.status === "Excluded";
+    if (
+      row.duplicate ||
+      (!removing && (row.key !== "task" || row.status !== "Confirmed"))
+    )
+      continue;
+    const quote = row.quote;
+    const sentence =
+      source
+        .slice(0, row.start)
+        .split(/[.!;\n]/)
+        .pop() + source.slice(row.start).split(/[.!;\n]/)[0];
+    const request =
+      sentence
+        .split(/\b(?:but|and also)\b/i)
+        .find((clause) => clause.includes(quote)) ?? sentence;
+    if (
+      !removing &&
+      (!explicit.test(request) ||
+        /(?:\b(?:already|keep|unchanged|same as|might|could we|just confirming|discuss|example|reference)\b)/i.test(
+          request,
+        ))
+    )
+      continue;
+    if (
+      removing &&
+      (namedTasks(quote).length > 1 ||
+        parsed.some(
+          (d) =>
+            d.key === "task" &&
+            namedTasks(quote).some((x) => equivalent(x, d.quote)),
+        ))
+    )
+      continue;
+    const matches = scope.filter(
+      (d) =>
+        equivalent(d.quote, quote) ||
+        (d.key !== "task" &&
+          namedTasks(d.quote).some((x) => equivalent(x, quote))) ||
+        (r.amendments[d.id] && equivalent(r.amendments[d.id], quote)),
+    );
+    // Never erase a second exclusion or condition bundled with the requested item.
+    if (
+      matches.some(
+        (d) =>
+          d.key !== "task" &&
+          (namedTasks(d.quote).length > 1 || /\b(?:and|or)\b|,/i.test(d.quote)),
+      )
+    )
+      continue;
+    const current = matches.find((d) => approved.includes(d));
+    const excluded = matches.find((d) => d.status === "Excluded");
+    const optional = matches.find((d) => d.key === "condition");
+    const units = quantity(quote),
+      oldUnits = current && quantity(current.quote);
+    if (
+      removing &&
+      (!matches.length ||
+        (excluded &&
+          !matches.some((d) => d.key === "task" && d.status !== "Excluded")))
+    )
+      continue;
+    if (!removing && current && (!units || units === oldUnits)) continue;
+    if (
+      !removing &&
+      !current &&
+      !excluded &&
+      !optional &&
+      matches.some(
+        (d) => d.status === "Confirmed" && !r.rejected.includes(d.id),
+      )
+    )
+      continue;
+    const who = responsibility(quote);
+    const prev = who && r.rows.find((d) => d.key === who);
+    const targets = matches.map((d) => d.id);
+    if (prev && !removing) targets.push(prev.id);
+    const expansion = removing
+      ? undefined
+      : excluded
+        ? "Previously excluded"
+        : prev && prev.status === "Confirmed" && owner(prev.quote) === "client"
+          ? "Responsibility changed"
+          : current
+            ? oldUnits && units && units > oldUnits
+              ? "Quantity increased"
+              : undefined
+            : approved.length
+              ? "Additional work"
+              : undefined;
+    if (out.some((p) => equivalent(p.quote, quote))) continue;
+    out.push({
+      ...row,
+      key: "task",
+      source,
+      base,
+      targets,
+      expansion,
+      kind: removing
+        ? "Removed"
+        : current || prev || excluded || optional
+          ? "Modified"
+          : "Added",
+    });
+  }
+  return out;
+}
+
+export function propose(review: Review, source: string): Patch[] {
+  if (!source.trim() || source.length > 10000) return [];
+  const all = [...review.rows, ...review.exclusions];
+  const special = orderingChange(review, source);
+  if (special.length) {
+    const p = special[0];
+    const old = all.find((d) => p.targets.includes(d.id));
     return [
       {
-        ...item,
-        targets: targets.map((d) => d.id),
-        base: review.revision ?? 0,
-        source,
+        ...p,
+        kind: p.status === "Excluded" ? "Removed" : "Modified",
+        expansion:
+          p.status === "Confirmed" && old?.status === "Excluded"
+            ? "Previously excluded"
+            : undefined,
       },
     ];
-  });
+  }
+  const changes: Patch[] = [];
+  for (const item of replyChanges(review.rows, source)) {
+    if (
+      item.target ||
+      !item.quote ||
+      source.indexOf(item.quote) < 0 ||
+      source.indexOf(item.quote) !== source.lastIndexOf(item.quote)
+    )
+      continue;
+    const old = review.rows.filter(
+      (d) =>
+        d.key === item.key ||
+        (d.key === "task" &&
+          responsibility(d.quote) === item.key &&
+          owner(d.quote) === "freelancer"),
+    );
+    const settled = old.find((d) => d.status === "Confirmed");
+    if (settled) {
+      if (settled.quote.toLowerCase() === item.quote.toLowerCase()) continue;
+      if (
+        item.key === "date" &&
+        dateValues(item.quote).length &&
+        dateValues(settled.quote)[0]?.toLowerCase() ===
+          dateValues(item.quote)[0].toLowerCase()
+      )
+        continue;
+      if (
+        item.key === "pages" &&
+        quantity(settled.quote) === quantity(item.quote)
+      )
+        continue;
+      if (
+        ["copy", "images"].includes(item.key) &&
+        owner(settled.quote) &&
+        owner(settled.quote) === owner(item.quote)
+      )
+        continue;
+    }
+    const expansion = !settled
+      ? undefined
+      : item.key === "pages" &&
+          (quantity(item.quote) ?? 0) > (quantity(settled.quote) ?? 0)
+        ? "Quantity increased"
+        : item.key === "date"
+          ? "Deadline changed"
+          : ["copy", "images"].includes(item.key) &&
+              owner(item.quote) !== owner(settled.quote)
+            ? "Responsibility changed"
+            : undefined;
+    if (old.some((d) => d.status === item.status && d.quote === item.quote))
+      continue;
+    changes.push({
+      ...item,
+      source,
+      base: review.revision ?? 0,
+      targets: old.map((d) => d.id),
+      expansion,
+      kind:
+        item.status === "Unclear"
+          ? "Removed"
+          : old.some((d) => d.quote)
+            ? "Modified"
+            : "Added",
+    });
+  }
+  return [...changes, ...taskChanges(review, source)];
 }
 export function acceptPatch(review: Review, patch: Patch, source: string) {
   if (source !== patch.source || patch.base !== (review.revision ?? 0))
@@ -82,8 +336,16 @@ export function acceptPatch(review: Review, patch: Patch, source: string) {
   );
   if (!current) return review;
   const { targets, base, source: reply, ...item } = current;
-  const next = applyReply(review, item, reply, targets);
-  return next === review ? review : { ...next, revision: base + 1 };
+  const resolves = review.rows.find(
+    (d) => targets.includes(d.id) && d.status !== "Confirmed",
+  );
+  const next = applyReply(
+    deferPatch(review, current),
+    { ...item, resolved: resolves?.message },
+    reply,
+    targets,
+  );
+  return next.rows === review.rows ? review : { ...next, revision: base + 1 };
 }
 
 export type ReplyUndo = { before: Review; targets: string[] };
@@ -111,6 +373,12 @@ export function undoReply(r: Review, { before, targets }: ReplyUndo): Review {
     rows: restore(r.rows, before.rows),
     exclusions: restore(r.exclusions, before.exclusions),
     replies: before.replies,
+    deferred: [
+      ...(r.deferred ?? []),
+      ...(before.deferred ?? []).filter(
+        (x) => x.source === r.replies.at(-1) && x.quote === application.quote,
+      ),
+    ],
     approved: r.approved.filter((id) => id !== application.id),
     completed: r.completed.filter((id) => id !== application.id),
     rejected: r.rejected.filter((id) => id !== application.id),

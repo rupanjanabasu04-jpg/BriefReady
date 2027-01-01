@@ -1464,3 +1464,54 @@ main:has(#work) {
 }
 #start .guide { width: fit-content; text-align: center; }
 .guide p { font-size: 13px; font-weight: 450; margin-top: 4px; }
+
+/* Review explanations use the same plum ink and translucent surfaces. */
+#work .insights {display:flex;align-items:start;gap:10px;flex-wrap:wrap;margin-block:12px}
+#work .insights details {flex:1 1 205px;margin:0;border-radius:16px;padding:0 16px;background:#fffafbf2;border:1px solid #e6d6df;color:#54213e;font-size:13px;white-space:normal;min-width:0}
+#work .insights details:first-child {flex-grow:3;flex-basis:400px}
+#work .insights summary {padding-block:13px;min-height:46px}
+#work .insights details[open] {flex-basis:100%}
+@media(min-width:850px){
+ #work .insights details[open]:has(.risk) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));column-gap:20px}
+ #work .insights details[open] summary {grid-column:1/-1}
+ #work .insights details[open]::details-content {display:contents}
+}
+.insights progress::-webkit-progress-bar {background:#efdee7;border-radius:6px}
+.insights progress::-webkit-progress-value {background:#922f64;border-radius:6px}
+.insights progress {appearance:none;border:none;background:#efdee7;border-radius:6px;accent-color:#8c2859;width:clamp(48px,10vw,136px);height:9px;margin-inline:10px;vertical-align:middle}
+.insights ul {padding-block:8px 14px;line-height:1.8}
+.risk, .pausedChange {padding:12px 0;border-top:1px solid #e6d6df}
+.risk blockquote {font:italic 16px/1.5 Georgia,serif;margin:6px 0;color:#48273a}
+.risk strong {display:inline-block;padding:2px 8px;border-radius:8px;margin-right:4px}
+.Conflict {color:#8d182b;background:#ffe7ed}
+.Clarify {color:#794000;background:#fff0cd}
+.Resolved {color:#12563f;background:#e0f6eb}
+.scopeAlert,.comparison {padding:14px;margin-top:14px;border:1px solid #ead6df;border-radius:15px;background:#fffafd;font-size:13px;overflow-wrap:anywhere}
+.scopeAlert {background:#ffefda;color:#63330e;border-color:#efd2aa}
+.scopeAlert p {margin-top:6px}
+.comparison dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin:10px 0}
+.comparison dt {color:#705264}
+.comparison .actions {flex-wrap:wrap;gap:4px}
+#work .comparison button {font-size:12px;padding-inline:8px}
+#work .comparison button:first-child {background:#802857;color:white}
+.warningText {color:#854515;font-weight:550}
+@media(max-width:560px){.insights progress{display:block;width:100%;margin:6px 0}.insights summary{line-height:1.5}}
+
+#context-help {
+  position:fixed; z-index:1000; width:min(264px,100vw - 16px);
+  padding:11px 14px; border:1px solid #d9b5c8; border-radius:13px;
+  background:rgba(255,249,252,.98); backdrop-filter:blur(14px);
+  color:#481332; font-size:13px; line-height:1.5;
+  box-shadow:0 6px 22px #4e193625; pointer-events:none; opacity:0;
+  transition:opacity .12s ease-out; overflow-wrap:anywhere;
+}
+#context-help.visible {opacity:1; pointer-events:auto}
+#context-help::before {content:""; position:absolute; left:var(--arrow); top:-6px;
+ width:10px; height:10px; border:solid #d9b5c8; border-width:1px 0 0 1px;
+ background:#fff9fc; transform:translateX(-50%) rotate(45deg)}
+#context-help.above::before {top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}
+.controlGuide {margin:12px 0;max-height:32vh;overflow:auto}
+.controlGuide summary {cursor:pointer;font-weight:600;min-height:42px;padding:10px 0}
+.help:has(.controlGuide) {max-height:90dvh; overflow:auto}
+@media(prefers-reduced-motion:reduce){#context-help{transition:none}}
+@media print{#context-help{display:none}}

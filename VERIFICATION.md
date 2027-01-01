@@ -1,6 +1,43 @@
-# Round 2 verification · 1 January 2027
+# Stability branch verification · 1 January 2027
 
-[Existing public guest app](https://briefready-sixth-sense.pottedmerit256.chatgpt.site/) · [Architecture, API contracts, privacy, Round 1 comparison, credits and roadmap](README.md)
+[Review branch](https://github.com/rupanjanabasu04-jpg/BriefReady/tree/fix/round2-stability) · [Unchanged public release](https://briefready-sixth-sense.moderndace128.chatgpt.site/) · [Issue inventory](BUG_REPORT.md) · [Changelog](CHANGELOG.md)
+
+## Failures first
+
+Before editing, main `43104d1` passed storage, 94 Vitest checks and 35 Chromium tests. A separate comparison used exactly the 50 messages and expected confirmed task phrases in [the new unit suite](tests/stability.test.ts). Main matched 40/50. It missed eight features or assets and included deadlines in two writing or editing tasks. The revised parser matched 50/50. This measures those fixtures alone.
+
+During implementation, page-count changes were suppressed, a removal could repeat, dialog Escape was intercepted and a tablet hover check failed. The [issue inventory](BUG_REPORT.md) records fixes and reproductions. No original tests were removed or weakened.
+
+## Checks on the feature branch
+
+| Check | Local result |
+| --- | --- |
+| TypeScript, ESLint and Next.js production build | Passed with Node 24.24.0 |
+| Storage and Vitest | Storage script passed and 201 tests passed across seven files |
+| Rule coverage | 50 project requests, 15 invalid inputs, 20 reply cases, 10 false-positive controls and targeted regressions |
+| Chromium 158 production browser checks | 39 checks plus a separate end-to-end journey passed |
+| Responsive checks | 320, 360, 390, 412, 768, 1024, 1280, 1440 and 1920 CSS px checked for document overflow on entry and comparison |
+| Accessibility | Automated axe checks on the guest workflow and expanded review, keyboard quote links, Tab help, Escape, disabled hover, touch guide, reduced motion and zoom passed |
+| Storage and output | Refresh, opt-in draft and named saves, recovery after failed writes, selective approval, pending, rejection, Undo, clipboard, TXT, print, PDF and intercepted sharing checked |
+| Worker adapter | Local page, static assets, review and reply routes, missing credentials, shared counters, expiry, route separation and storage error checks passed |
+
+[Browser checks](stability.spec.js) include an edited café project, ₹15,000 in PDF text, the restored date question, WhatsApp and email URL values and retention of a saved copy after reset. The private standalone preview was also opened in Chromium at 390 and 1440 px. Both showed three proposals and supported approval and Undo without HTTP requests during the test.
+
+For a small parser timing sample, Node ran the 50 fixture strings 20 times in sequence after a first pass. One local run took 21.6 ms on main and 21.0 ms on this branch. These are 1,000 in-memory calls per version. They exclude rendering and network work, and the difference is too small to support a speed claim.
+
+## Reproduce and interpret
+
+Run `npm ci`, `npm run check`, `npm run lint`, `npm test`, `npm run build`, `node hosting/build.mjs` and `node hosting/check.mjs`. Install Playwright browsers and start the production app. In a second terminal run `BASE_URL=http://127.0.0.1:3000 npx playwright test`. Set `BR_EVIDENCE` to a writable folder to capture workflow images.
+
+[Architecture and rules](README.md) describe how tracked decisions feed the checklist, current questions and previews. Readiness divides passed checks by applicable checks. Risks group conflicting or uncertain evidence by severity and question. Approval validates the current source and revision. Optional saving retains messages on the device. Only an opted-in provider review sends the original request and candidate phrases to Google.
+
+Tests used synthetic text and simulated provider responses or missing credentials. No live Gemini or production database test was made. Sharing links were intercepted and no messages sent. Viewports and touch were emulated. Physical phones, installed sharing apps, full screen-reader review, all fonts and every free-form sentence remain unverified. Team credits and artwork provenance still require confirmation. Suitable for a supervised demo with local review. Public release remains pending approval.
+
+---
+
+# Archived glass dashboard verification · 1 January 2027
+
+[Existing public guest app](https://briefready-sixth-sense.moderndace128.chatgpt.site/) · [Architecture, API contracts, privacy, Round 1 comparison, credits and roadmap](README.md)
 
 Branch `design/glass-dashboard`, based on `e2d2e41`. The existing public page returned BriefReady HTML. Results below refer to a local production build of the branch changes. Nothing in this report certifies a new deployment.
 

@@ -25,6 +25,7 @@ const review: z.ZodType<Review> = z.looseObject({
   replies: strings,
   approved: strings,
   bulkAdded: strings.optional(),
+  deferred: z.array(z.object({source:z.string(),key:z.string(),quote:z.string(),state:z.enum(["pending","rejected"])})).optional(),
   rejected: strings,
   completed: strings,
   amendments: z.record(z.string(), z.string()),
