@@ -249,7 +249,12 @@ export function Tooltip() {
     tip.id = "context-help";
     tip.role = "tooltip";
     tip.hidden = true;
-    document.body.append(tip);
+    // Keep fixed positioning outside transformed dialogs, with an accessible
+    // landmark only while help is on screen.
+    const region = document.createElement("div");
+    region.role = "region";
+    region.setAttribute("aria-label", "Control help");
+    region.append(tip);
     let described: HTMLElement | undefined,
       target: HTMLElement | undefined,
       timer = 0,
@@ -267,9 +272,13 @@ export function Tooltip() {
         described = undefined;
       }
       target = undefined;
+      region.setAttribute("aria-hidden", "true");
       tip.classList.remove("visible");
       clearTimeout(fade);
-      fade = window.setTimeout(() => (tip.hidden = true), 120);
+      fade = window.setTimeout(() => {
+        tip.hidden = true;
+        region.remove();
+      }, 120);
     }
     function position() {
       if (!target || tip.hidden) return;
@@ -321,6 +330,8 @@ export function Tooltip() {
       const display = () => {
         if (!el.isConnected || target !== el) return;
         clearTimeout(fade);
+        if (!region.isConnected) document.body.append(region);
+        region.removeAttribute("aria-hidden");
         tip.textContent = help(el).description;
         tip.hidden = false;
         described =
@@ -380,7 +391,7 @@ export function Tooltip() {
       controller.abort();
       hide();
       clearTimeout(fade);
-      tip.remove();
+      region.remove();
     };
   }, []);
   return null;

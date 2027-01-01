@@ -8,6 +8,8 @@ Before editing, main `43104d1` passed storage, 94 Vitest checks and 35 Chromium 
 
 During implementation, page-count changes were suppressed, a removal could repeat, dialog Escape was intercepted and a tablet hover check failed. The [issue inventory](BUG_REPORT.md) records fixes and reproductions. No original tests were removed or weakened.
 
+The first [GitHub run](https://github.com/rupanjanabasu04-jpg/BriefReady/actions/runs/53109232672) passed 41 of 42 browser checks. A Chromium accessibility scan caught a tooltip outside a landmark during its exit transition. The follow-up adds a labelled help region, hides it from assistive technology on dismissal and scans both visible and dismissed states. See [branch checks](https://github.com/rupanjanabasu04-jpg/BriefReady/actions?query=branch%3Afix%2Fround2-stability) for the rerun.
+
 ## Checks on the feature branch
 
 | Check | Local result |

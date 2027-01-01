@@ -1,6 +1,6 @@
 # Stability audit · 1 January 2027
 
-Baseline main `43104d1` passed the existing 94 unit and 35 Chromium tests plus storage checks. Comparing the 50 new request fixtures against the original parser exposed 10 exact task mismatches. The table groups related cases by cause. P0 means crash, loss or unusable workflow, P1 incorrect core behaviour, P2 interaction or accessibility and P3 polish. The last four rows were found during feature development.
+Baseline main `43104d1` passed the existing 94 unit and 35 Chromium tests plus storage checks. Comparing the 50 new request fixtures against the original parser exposed 10 exact task mismatches. The table groups related cases by cause. P0 means crash, loss or unusable workflow, P1 incorrect core behaviour, P2 interaction or accessibility and P3 polish. The last five rows were found during feature development.
 
 | ID | Priority | Reproduce | Observed | Cause and correction | Verification |
 | --- | --- | --- | --- | --- | --- |
@@ -15,5 +15,6 @@ Baseline main `43104d1` passed the existing 94 unit and 35 Chromium tests plus s
 | BR-09 | P1 | Approve removal of the contact form and preview the reply again | Removal appeared twice | Skip already excluded items unless active work remains | Repeat-preview check passed |
 | BR-10 | P2 | Press Enter on Start over, then Escape | Automatic dialog focus opened help and consumed Escape | Show keyboard help on Tab navigation and keep default dialog behaviour | 390 and 1440 px passed |
 | BR-11 | P2 | Scroll to the last proposal and hover at tablet width | Scroll could cancel delayed help | Reposition visible help on scroll and exercise the control in view | 768 px passed |
+| BR-12 | P2 | Scan the tablet reply control while help fades out | GitHub Actions caught an axe region violation missed locally | Mount help in a labelled region and immediately remove its accessibility exposure on dismissal | Added scans during display and after Escape. See latest branch checks. |
 
-Eleven grouped issues reproduced and fixed, including nine P1 and two P2. No P0 or P3 findings in this inventory. No failures remain in these reproductions. The count excludes requested enhancements, external configuration and untested combinations. See [verification](VERIFICATION.md) for the scope of the checks. English rule coverage, browser storage availability and real-device integrations remain limitations.
+Twelve grouped issues reproduced and addressed, including nine P1 and three P2. No P0 or P3 findings in this inventory. The count excludes requested enhancements, external configuration and untested combinations. See [verification](VERIFICATION.md) for the scope of the checks. English rule coverage, browser storage availability and real-device integrations remain limitations.

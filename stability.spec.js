@@ -164,7 +164,10 @@ test("accessible expanded risks, approval controls and tablet tooltips", async (
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(768);
   expect(box.y + box.height).toBeLessThanOrEqual(880);
+  const visibleScan = await new AxeBuilder({ page }).analyze();
+  expect(visibleScan.violations.map((v) => v.id)).toEqual([]);
   await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
   const a = await new AxeBuilder({ page }).analyze();
   expect(a.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual(
     [],
