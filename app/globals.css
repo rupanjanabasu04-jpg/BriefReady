@@ -1034,3 +1034,70 @@ span.mode{cursor:default}
     font: 11pt/1.6 "Inter Variable", sans-serif;
   }
 }
+
+/* Dashboard glass. Keep the review and print surfaces independent. */
+main:has(#start) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+main:has(#start)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 420px 210px at 50% 9%, #fff9f5ed, transparent),
+    url("./silk.webp") center / cover no-repeat;
+}
+@keyframes silk-drift {
+  from { transform: scale(1.015); }
+  to { transform: perspective(1600px) translate3d(-1%, .6%, 0) rotateY(1deg) scale(1.065); }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  main:has(#start)::before {
+    animation: silk-drift 18s ease-in-out infinite alternate;
+  }
+}
+#start :is(form, .sample) {
+  border: 1px solid #ffffffeb;
+  background: linear-gradient(125deg, #ffffffed, #fff9fbc9 65%, #fffaffde);
+  box-shadow: inset 0 1px 2px white, 0 18px 48px #5614381c, 0 3px 8px #5812370c;
+  transition: box-shadow .25s ease, border-color .25s ease;
+}
+#request {
+  margin: 12px 0 0;
+  padding: 15px 17px;
+  border: 1px solid #8c416c40;
+  border-radius: 16px;
+  background: #ffffffa8;
+  box-shadow: inset 0 2px 6px #601b4609, 0 1px 0 white;
+  transition: background-color .2s, box-shadow .2s, border-color .2s;
+}
+#request:focus {
+  background: #fffffff0;
+  border-color: #8c3060;
+  box-shadow: 0 0 0 3px #a431731a;
+}
+#request[aria-invalid="true"] { border-color: #ad233e; }
+#start .controls { border: 0; }
+#start .privacy {
+  width: fit-content;
+  margin: 14px auto 22px;
+  padding: 7px 14px;
+  border-radius: 18px;
+  background: #fffafbe0;
+  color: #552840;
+}
+#start .privacy svg { flex-shrink: 0; }
+@media (hover: hover) {
+  #start :is(form, .sample):hover {
+    box-shadow: inset 0 1px 2px white, 0 20px 54px #56143828, 0 4px 10px #58123712;
+  }
+  #start #example:hover { background: #f8e5ef; }
+}
+@media (max-width: 460px) {
+  #request { padding: 12px; font-size: 16px; }
+  #start form > .line { flex-wrap: wrap; }
+  #start .privacy { line-height: 1.5; }
+}
