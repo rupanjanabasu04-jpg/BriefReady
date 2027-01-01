@@ -1183,3 +1183,37 @@ header { container-type: inline-size; }
   header .crumb, header .location { display: none; }
   header nav button span { display: none; }
 }
+
+footer:has(.saveControl) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.saveControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  background: #fffafaf2;
+  backdrop-filter: blur(16px);
+  border: 1px solid white;
+  border-radius: 18px;
+  box-shadow: 0 4px 18px #42152e14;
+  overflow-wrap: anywhere;
+}
+.saveControl label {
+  cursor: pointer;
+  min-height: 36px;
+}
+.saveControl input { flex: none; }
+.saveState {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #752049;
+  font-size: 12px;
+  font-weight: 600;
+}
+.saveState svg { width: 14px; }

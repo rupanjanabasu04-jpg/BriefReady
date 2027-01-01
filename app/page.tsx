@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   PanelLeft,
   SquarePen,
@@ -31,8 +31,9 @@ import {
   type Patch,
 } from "./patches";
 import { analyze } from "../dist/review";
+import { BriefAutosave, DraftStatus } from "./Autosave";
 import MyBriefs from "./MyBriefs";
-import type { Brief } from "./briefs";
+import type { Brief, Snapshot } from "./briefs";
 import { readDraft, writeDraft, type Review } from "./drafts";
 
 const example =
@@ -82,7 +83,7 @@ export default function Workspace() {
     return () => controller.abort();
   }, []);
   const [ai, setAI] = useState(false);
-  const [save, setSave] = useState(false);
+  const [save, setSave] = useState<boolean | Snapshot>(false);
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(0);
   const [reply, setReply] = useState("");
@@ -93,7 +94,7 @@ export default function Workspace() {
   const draft = useRef<HTMLTextAreaElement>(null);
   const source = useRef<HTMLDivElement>(null);
   const started = useRef(false);
-  const hydrated = useRef<Review | undefined>(undefined);
+  const snapshot = useMemo(() => ({ text, review, reply }), [text, review, reply]);
   function loadSample(sample: string) {
     if (
       text.trim() &&
@@ -115,12 +116,10 @@ export default function Workspace() {
       .then((saved) => {
         if (!saved || !active || started.current) return;
         setText(saved.text);
-        setSave(true);
-        if (saved.rows) {
-          hydrated.current = saved;
-          setReview(saved);
-          setEditing(false);
-        }
+        setSave(saved);
+        setReply(saved.reply);
+        setReview(saved.review);
+        setEditing(!saved.review || saved.review.text !== saved.text);
       })
       .catch(() =>
         setNotice("Storage unavailable. You can still review and copy."),
@@ -129,16 +128,6 @@ export default function Workspace() {
       active = false;
     };
   }, []);
-  useEffect(() => {
-    if (save && review && review !== hydrated.current)
-      writeDraft(review).catch((error) =>
-        setNotice(
-          error.message === "STALE_DRAFT"
-            ? "A newer draft exists in another tab. Copy your edits before reloading."
-            : "Could not save this draft. Copy your work before leaving.",
-        ),
-      );
-  }, [review, save]);
   useEffect(() => {
     if (!notice) return;
     const id = setTimeout(() => setNotice(""), 4000);
@@ -359,7 +348,7 @@ export default function Workspace() {
             <span className="location">{editing ? "New brief" : "Project review"}</span>
             <nav>
               <MyBriefs
-                snapshot={{ text, review, reply }}
+                snapshot={snapshot}
                 current={current}
                 onCurrent={setCurrent}
                 onOpen={openBrief}
@@ -397,6 +386,7 @@ export default function Workspace() {
                     </p>
                   </div>
                   <form
+                    autoComplete="off"
                     onSubmit={(event) => {
                       event.preventDefault();
                       void submit();
@@ -419,6 +409,7 @@ export default function Workspace() {
                       </button>
                     </div>
                     <textarea
+                      autoComplete="off"
                       id="request"
                       ref={request}
                       onKeyDown={(e) => {
@@ -630,6 +621,7 @@ export default function Workspace() {
                     <div className="paper">
                       <label htmlFor="reply">Client reply</label>
                       <textarea
+                        autoComplete="off"
                         id="reply"
                         value={reply}
                         aria-invalid={reply.length > 10000}
@@ -765,6 +757,7 @@ export default function Workspace() {
                         />
                         <textarea
                           ref={draft}
+                          autoComplete="off"
                           id="draft"
                           aria-label="Editable output"
                           value={value}
@@ -837,26 +830,43 @@ export default function Workspace() {
               </section>
             )}
             <footer>
-              {review && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={save}
-                    onChange={(e) => {
-                      if (detached && e.target.checked) {
-                        if (!confirm("Replace any previously remembered draft with this review?")) return;
-                        setDetached(false);
-                      }
-                      hydrated.current = undefined;
-                      setSave(e.target.checked);
-                      if (!e.target.checked)
-                        writeDraft().catch(() =>
-                          setNotice("Storage unavailable"),
-                        );
-                    }}
-                  />{" "}
-                  Remember draft
-                </label>
+              {current && (
+                <BriefAutosave
+                  key={current.key}
+                  snapshot={snapshot}
+                  current={current}
+                  onSaved={setCurrent}
+                />
+              )}
+              {(save || review || text.trim()) && (
+                <div className="saveControl">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!save}
+                      onChange={(e) => {
+                        if (detached && e.target.checked) {
+                          if (!confirm("Replace any previously remembered draft with the current editor contents?")) return;
+                          setDetached(false);
+                        }
+                        started.current = true;
+                        setSave(e.target.checked);
+                        if (!e.target.checked)
+                          writeDraft().catch(() =>
+                            setNotice("Storage unavailable"),
+                          );
+                      }}
+                    />{" "}
+                    Remember draft
+                  </label>
+                  {save && (
+                    <DraftStatus
+                      snapshot={snapshot}
+                      restored={typeof save === "object" ? save : undefined}
+                      notify={setNotice}
+                    />
+                  )}
+                </div>
               )}
             </footer>
           </main>
